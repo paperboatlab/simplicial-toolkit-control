@@ -27,7 +27,16 @@ class Integrator : public Block {
   std::optional<LinearModel> linearize(const Values&) const override {
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {0}, .B = {1}, .C = {1}, .D = {0}};
   }
+  // Continuous form (simplicial#108): on the run's solver, the run integrates y with the Models,
+  // evaluating u at its minor steps; step() then gives y only.
+  std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? 1 : 0; }
+  std::vector<double> state() const override { return {y_}; }
+  void set_state(const std::vector<double>& x) override { y_ = x.at(0); }
+  std::vector<double> derivatives(const Context&, const Values& in) const override { return {get_or(in, "u")}; }
+  void integrated() override { integrated_ = true; }
+
   Values step(const Context& ctx, const Values& in) override {
+    if (integrated_) return outputs();
     solve::State s = {y_};
     solver_->step(s, ctx.t, ctx.dt, [&](double, const solve::State&) {
       return solve::State{get_or(in, "u")};
@@ -40,6 +49,7 @@ class Integrator : public Block {
   double y_;
   std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
+  bool integrated_ = false;  // the run integrates y (integrated())
 };
 
 }  // namespace
