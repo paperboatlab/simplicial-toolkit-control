@@ -49,15 +49,16 @@ void check_series(const std::vector<double>& got, const std::vector<double>& wan
 }
 
 // A PI loop on an integrator plant x' = u, the output limited to ±1, chasing r = 10 for 20 s,
-// then r = 0. Returns x's peak after r drops: wind-up makes it overshoot far below 0.
-double windup_undershoot(const std::string& anti_windup) {
-  auto pid = make("control/pid", {{"kp", 1.0}, {"ki", 1.0}, {"u_min", -1.0}, {"u_max", 1.0}, {"anti_windup", anti_windup}});
+// then r = 0. Returns x's peak after r drops: wind-up makes it overshoot far below 0. `sign` -1: a
+// reverse-acting loop (x' = −u, negative gains), the same response.
+double windup_undershoot(const std::string& anti_windup, double sign = 1) {
+  auto pid = make("control/pid", {{"kp", sign}, {"ki", sign}, {"u_min", -1.0}, {"u_max", 1.0}, {"anti_windup", anti_windup}});
   const double dt = 0.01;
   double x = 0, low = 0;
   for (int k = 0; k < 6000; ++k) {
     const double t = k * dt, r = t < 20 ? 10.0 : 0.0;
     const double u = get_or(pid->step(Context{.t = t, .dt = dt}, {{"e", r - x}}), "u");
-    x += u * dt;
+    x += sign * u * dt;
     if (t > 20) low = std::min(low, x);
   }
   return low;
@@ -71,6 +72,8 @@ TEST_CASE("pid limits its output and keeps its integral from winding up") {
   CHECK(windup_undershoot("none") < -5.0);
   CHECK(windup_undershoot("clamp") > -1.0);
   CHECK(windup_undershoot("back_calc") > -1.0);
+  CHECK(windup_undershoot("none", -1) < -5.0);
+  CHECK(windup_undershoot("clamp", -1) > -1.0);  // ki < 0: it stops integrating when ki·e drives u further in
 }
 
 TEST_CASE("pid n filters the derivative") {

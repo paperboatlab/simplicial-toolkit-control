@@ -16,7 +16,8 @@ namespace {
 // u = kp e + I + D, with I = Σ ki e dt (forward, so a ki change is bumpless) and D the
 // derivative through a first-order filter of bandwidth n rad/s (n = 0: none, a plain backward
 // difference). With limits (u_min < u_max), u is clamped and the integral is kept from winding
-// up: `clamp` stops integrating while saturated the same way; `back_calc` bleeds I by kt (u − u_raw).
+// up: `clamp` stops integrating while ki·e drives u further into the limit; `back_calc` bleeds I by
+// kt (u − u_raw). A vector error runs one PID per element, as lanes: those stay discrete.
 class Pid : public Block {
  public:
   struct Options {
@@ -27,22 +28,21 @@ class Pid : public Block {
 
   // Continuous form (simplicial#108): I' = ki e, the derivative's filter w' = n (e − w), d = kd n (e − w),
   // the run integrating them with the Models and evaluating e at its minor steps. A derivative
-  // with no filter (kd ≠ 0, n = 0) has no continuous form: that PID stays discrete. No `override`,
-  // as Integrator's: an engine before #108 never calls them.
-  std::size_t states() const { return kd_ == 0 || o_.n > 0 ? 2 : 0; }
-  std::vector<double> state() const { return {i_, w_}; }
-  void set_state(const std::vector<double>& x) { i_ = x.at(0), w_ = x.at(1); }
-  std::vector<double> derivatives(const Context&, const Values& in) const {
+  // with no filter (kd ≠ 0, n = 0) has no continuous form: that PID stays discrete.
+  std::size_t states() const override { return kd_ == 0 || o_.n > 0 ? 2 : 0; }
+  std::vector<double> state() const override { return {i_, w_}; }
+  void set_state(const std::vector<double>& x) override { i_ = x.at(0), w_ = x.at(1); }
+  std::vector<double> derivatives(const Context&, const Values& in) const override {
     const double e = get_or(in, "e");
     const double raw = continuous_raw(e), u = limited(raw);
     double di = ki_ * e;
     if (u != raw) {
-      if (o_.anti_windup == "clamp" && (raw - u) * e > 0) di = 0;  // e drives it further in
+      if (o_.anti_windup == "clamp" && (raw - u) * ki_ * e > 0) di = 0;  // e drives it further in
       else if (o_.anti_windup == "back_calc") di += o_.kt * (u - raw);
     }
     return {di, o_.n > 0 ? o_.n * (e - w_) : 0.0};
   }
-  void integrated() { integrated_ = true; }
+  void integrated() override { integrated_ = true; }
 
   Values step(const Context& ctx, const Values& in) override {
     const double e = get_or(in, "e");
@@ -63,7 +63,7 @@ class Pid : public Block {
     if (o_.u_min >= o_.u_max) return {{"u", raw}};  // no limits
     const double u = std::clamp(raw, o_.u_min, o_.u_max);
     if (u != raw) {
-      if (o_.anti_windup == "clamp" && (raw - u) * e > 0) i_ = i_before;  // e drives it further in
+      if (o_.anti_windup == "clamp" && (raw - u) * ki_ * e > 0) i_ = i_before;  // e drives it further in
       else if (o_.anti_windup == "back_calc") i_ += o_.kt * (u - raw) * ctx.dt;
     }
     return {{"u", u}};
@@ -124,7 +124,7 @@ void add_pid(Registry& registry) {
       },
       "Drives an error to zero: proportional, integral and derivative terms. n filters the derivative; "
       "u_min < u_max limits the output, with anti-windup (clamp or back_calc with kt). Equal limits: none.");
-  pid.def.elementwise = true;  // a vector error: one controller per element
+  pid.def.elementwise = true;  // a vector error: one controller per element, run as lanes: discrete (no continuous form)
   apply_compact_view(pid);
   registry.add(std::move(pid));
 }

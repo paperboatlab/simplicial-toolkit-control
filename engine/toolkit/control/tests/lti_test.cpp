@@ -121,17 +121,13 @@ TEST_CASE("a biproper transfer_fn gives outputs_for(u) without stepping") {
 namespace {
 
 // What a run does with blocks in continuous form (simplicial#108), here without the engine: one
-// solver over every block's states, the blocks' outputs from step() at each minor step. Templates
-// on the Block type, so an engine without those virtuals compiles them away (and skips).
-template <class B>
-concept HasStates = requires(const B& b) { b.states(); };
+// solver over every block's states, the blocks' outputs from step() at each minor step.
 
 // PID (kp 2, ki 1, kd 0.5, n 20) on e = 1 - y around the plant 1/(s² + 0.4 s + 1), for 10 s with
 // `solver` at `rtol`. Returns y(10).
-template <HasStates B>
 double closed_loop(const std::string& solver, double rtol) {
-  std::unique_ptr<B> pid = make("control/pid", {{"kp", 2}, {"ki", 1}, {"kd", 0.5}, {"n", 20}});
-  std::unique_ptr<B> plant = make("control/second_order", {{"wn", 1.0}, {"zeta", 0.2}});
+  std::unique_ptr<Block> pid = make("control/pid", {{"kp", 2}, {"ki", 1}, {"kd", 0.5}, {"n", 20}});
+  std::unique_ptr<Block> plant = make("control/second_order", {{"wn", 1.0}, {"zeta", 0.2}});
   REQUIRE(pid->states() == 2);
   REQUIRE(plant->states() == 2);
   pid->integrated();
@@ -164,33 +160,24 @@ double closed_loop(const std::string& solver, double rtol) {
   return get_or(plant->outputs(), "y");
 }
 
-template <class B>
-void continuous_form() {
-  if constexpr (!HasStates<B>) {
-    SKIP("an engine without continuous states (simplicial#108)");
-  } else {
-    std::unique_ptr<B> integ = make("control/integrator", {});
-    CHECK(integ->states() == 1);
-    CHECK(std::unique_ptr<B>(make("control/integrator", {{"solver", "rk4"}}))->states() == 0);  // its own solver: discrete
-    CHECK(std::unique_ptr<B>(make("control/pid", {{"kd", 1}, {"n", 0}}))->states() == 0);  // an unfiltered derivative: discrete
-    integ->integrated();
-    integ->set_state({2.5});
-    CHECK(get_or(integ->step(Context{0, 0.01}, {{"u", 3}}), "y") == 2.5);  // outputs only: the run integrates
-    CHECK(integ->derivatives(Context{0, 0.01}, {{"u", 3}}) == std::vector<double>{3});
-    // The loop settles y to 1 (integral action); the error at t = 10 tracks rtol on rk45, and cvode agrees.
-    const double reference = closed_loop<B>("rk45", 1e-12);
-    const double loose = std::abs(closed_loop<B>("rk45", 1e-3) - reference), tight = std::abs(closed_loop<B>("rk45", 1e-7) - reference);
-    INFO("y(10) " << reference << ": rk45 off by " << loose << " at rtol 1e-3, " << tight << " at 1e-7");
-    CHECK(loose > 10 * tight);
-    CHECK(tight < 1e-6);
-    CHECK(std::abs(reference - 1) < 0.1);
-    if (std::ranges::find(solve::names(), "cvode") != solve::names().end())
-      CHECK(std::abs(closed_loop<B>("cvode", 1e-8) - reference) < 1e-5);
-  }
-}
-
 }  // namespace
 
 TEST_CASE("PID, Integrator and a transfer function in continuous form follow the solver's tolerance (simplicial#108)") {
-  continuous_form<Block>();
+  std::unique_ptr<Block> integ = make("control/integrator", {});
+  CHECK(integ->states() == 1);
+  CHECK(std::unique_ptr<Block>(make("control/integrator", {{"solver", "rk4"}}))->states() == 0);  // its own solver: discrete
+  CHECK(std::unique_ptr<Block>(make("control/pid", {{"kd", 1}, {"n", 0}}))->states() == 0);  // an unfiltered derivative: discrete
+  integ->integrated();
+  integ->set_state({2.5});
+  CHECK(get_or(integ->step(Context{0, 0.01}, {{"u", 3}}), "y") == 2.5);  // outputs only: the run integrates
+  CHECK(integ->derivatives(Context{0, 0.01}, {{"u", 3}}) == std::vector<double>{3});
+  // The loop settles y to 1 (integral action); the error at t = 10 tracks rtol on rk45, and cvode agrees.
+  const double reference = closed_loop("rk45", 1e-12);
+  const double loose = std::abs(closed_loop("rk45", 1e-3) - reference), tight = std::abs(closed_loop("rk45", 1e-7) - reference);
+  INFO("y(10) " << reference << ": rk45 off by " << loose << " at rtol 1e-3, " << tight << " at 1e-7");
+  CHECK(loose > 10 * tight);
+  CHECK(tight < 1e-6);
+  CHECK(std::abs(reference - 1) < 0.1);
+  if (std::ranges::find(solve::names(), "cvode") != solve::names().end())
+    CHECK(std::abs(closed_loop("cvode", 1e-8) - reference) < 1e-5);
 }

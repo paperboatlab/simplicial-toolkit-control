@@ -28,13 +28,12 @@ class Integrator : public Block {
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {0}, .B = {1}, .C = {1}, .D = {0}};
   }
   // Continuous form (simplicial#108): on the run's solver, the run integrates y with the Models,
-  // evaluating u at its minor steps; step() then gives y only. No `override`: an engine before #108
-  // has no such virtuals, and these are then plain members it never calls.
-  std::size_t states() const { return solver_name_ == "auto" || solver_name_.empty() ? 1 : 0; }
-  std::vector<double> state() const { return {y_}; }
-  void set_state(const std::vector<double>& x) { y_ = x.at(0); }
-  std::vector<double> derivatives(const Context&, const Values& in) const { return {get_or(in, "u")}; }
-  void integrated() { integrated_ = true; }
+  // evaluating u at its minor steps; step() then gives y only.
+  std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? 1 : 0; }
+  std::vector<double> state() const override { return {y_}; }
+  void set_state(const std::vector<double>& x) override { y_ = x.at(0); }
+  std::vector<double> derivatives(const Context&, const Values& in) const override { return {get_or(in, "u")}; }
+  void integrated() override { integrated_ = true; }
 
   Values step(const Context& ctx, const Values& in) override {
     if (integrated_) return outputs();
