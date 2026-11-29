@@ -269,8 +269,34 @@ class Lti : public Block {
     return Values{{"y", y + (integrated_ ? D_ : num_[0]) * u}};
   }
 
+  // Continuous form (simplicial#108): an s block on the run's solver lets the run integrate x with
+  // the Models, evaluating u at its minor steps; step() then gives y = C x + D u only. No `override`,
+  // as Integrator's: an engine before #108 never calls them.
+  std::size_t states() const {
+    return integrated_ && (options_.solver == "auto" || options_.solver.empty()) ? order_ : 0;
+  }
+  std::vector<double> state() const { return x_; }
+  void set_state(const std::vector<double>& x) { x_.assign(x.begin(), x.end()); }
+  std::vector<double> derivatives(const Context&, const Values& in) const {
+    const double u = get_or(in, "u");
+    std::vector<double> dx(order_, 0.0);
+    for (std::size_t i = 0; i < order_; ++i) {
+      dx[i] = B_[i] * u;
+      for (std::size_t j = 0; j < order_; ++j) dx[i] += A_(i, j) * x_[j];
+    }
+    return dx;
+  }
+  void integrated() { by_run_ = true; }
+
   Values step(const Context& ctx, const Values& in) override {
     const double u = get_or(in, "u");
+    if (by_run_) {
+      if (!started_ && options_.steady_start) settle(u);
+      started_ = true;
+      double y = D_ * u;
+      for (std::size_t i = 0; i < order_; ++i) y += C_[i] * x_[i];
+      return {{"y", y_ = y}};
+    }
     if (!started_) {
       started_ = true;
       sampler_.period = integrated_ ? 0.0 : options_.sample_time;
@@ -339,6 +365,7 @@ class Lti : public Block {
   bool started_ = false;
   Sampler sampler_;
   double y_ = 0.0;
+  bool by_run_ = false;  // the run integrates x (integrated())
 };
 
 // What a design function returns: coefficients and what they mean.
@@ -367,6 +394,14 @@ class Designed : public Block {
   // Tustin builds at the run's step and always has a direct term.
   bool feedthrough() const override { return !lti_ || lti_->feedthrough(); }
   Values outputs() const override { return lti_ ? lti_->outputs() : Values{{"y", 0.0}}; }
+  // Continuous form: the Lti's, when it is integrated on the run's solver (a Tustin build has none).
+  std::size_t states() const { return lti_ && !tustin_ ? lti_->states() : 0; }
+  std::vector<double> state() const { return lti_ ? lti_->state() : std::vector<double>{}; }
+  void set_state(const std::vector<double>& x) { if (lti_) lti_->set_state(x); }
+  std::vector<double> derivatives(const Context& ctx, const Values& in) const {
+    return lti_ ? lti_->derivatives(ctx, in) : std::vector<double>{};
+  }
+  void integrated() { if (lti_) lti_->integrated(); }
   std::optional<Values> outputs_for(const Context& ctx, const Values& in) const override {
     const double T = options_.sample_time > 0 ? options_.sample_time : ctx.dt;
     if (!lti_ || (tustin_ && T != T_)) return std::nullopt;  // built at its first step
