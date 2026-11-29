@@ -2,7 +2,7 @@
 # MPC, LP and NMPC blocks. Its CMake links the optimization toolkit's Workspace; the station
 # registers `control::register_control` when it links this package.
 name = "control"
-version = "0.1.2"
+version = "0.2.0"
 optional = true
 register = ["register_control"]
 # A Signal flow's clock, and a Step flow's signal blocks.
