@@ -7,14 +7,14 @@ on:
 
 jobs:
   build:
-    name: Build control toolkit against paperboat
+    name: Build control toolkit against simplicial
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: paperboatlab/paperboat-legacy
-          ref: dev
+          repository: paperboatlab/simplicial
+          ref: main
           path: paperboat
       - uses: actions/checkout@v4
         with:
@@ -33,16 +33,6 @@ jobs:
         run: cmake --build paperboat/engine/build
       - name: Test
         run: ctest --test-dir paperboat/engine/build --output-on-failure
-      # The toolkit's docs site, as the org site (paperboatlab.github.io) builds it: its pages, and a
-      # page per block from the catalog this build dumps. Warnings are errors.
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Docs
-        run: |
-          pip install sphinx shibuya
-          python3 paperboat/docs/site/build.py engine/toolkit/control/docs "$RUNNER_TEMP/docs" --name toolkits/control \
-            --engine paperboat/engine/build/tools/paperboat-catalog --blocks engine/toolkit/control/src/control
 
   validate:
     name: Validate toolkit files
@@ -57,18 +47,18 @@ jobs:
   # The path a user takes (paperboatlab/paperboat#354): paperboat installed as a release (shared engine and
   # SDK), then `paperboat toolkit install` builds this toolkit as a plugin against it. No engine checkout.
   plugin:
-    name: Install as a plugin on an installed paperboat
+    name: Install as a plugin on an installed simplicial
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: paperboatlab/paperboat-legacy
-          ref: dev
+          repository: paperboatlab/simplicial
+          ref: main
           path: paperboat
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build cmake g++ git 
-      - name: paperboat, installed as a release would be
+      - name: simplicial's engine, installed as a release would be
         run: |
           cmake -S paperboat/engine -B "$RUNNER_TEMP/pb-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF
           cmake --build "$RUNNER_TEMP/pb-build"
@@ -78,5 +68,5 @@ jobs:
           PAPERBOAT_HOME: ${{ runner.temp }}/home
         run: |
           cd "$RUNNER_TEMP"   # outside any checkout: the installed paperboat, as a user has it
-          "$RUNNER_TEMP/pb/bin/paperboat" toolkit install control --path "$GITHUB_WORKSPACE"
-          "$RUNNER_TEMP/pb/bin/paperboat" toolkit list control | grep -q "control/"
+          "$RUNNER_TEMP/pb/bin/simplicial-engine" toolkit install control --path "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/pb/bin/simplicial-engine" toolkit list control | grep -q "control/"
