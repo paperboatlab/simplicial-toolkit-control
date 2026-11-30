@@ -1,8 +1,8 @@
 // control/linear's panel: a summary strip (order, stability, margins, dc gain), then Bode,
-// pole-zero or step in a black display. Plot2D (shared) draws, with hover readouts.
+// pole-zero or step in a black display. Plot2D (the kit, @paperboatlab/ui) draws, with hover readouts.
 import { useMemo, useState } from "react";
 import type { AnalysisPanelProps } from "@paperboat/host";
-import { Plot2D, type PlotSeries } from "@paperboat/shared/plot";
+import { Plot2D, type PlotSeries } from "@paperboatlab/ui/plot";
 
 type Result = {
   domain: "s" | "z";
