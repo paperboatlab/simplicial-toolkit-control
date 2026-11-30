@@ -32,7 +32,8 @@ jobs:
       - name: Build
         run: cmake --build paperboat/engine/build
       - name: Test
-        run: ctest --test-dir paperboat/engine/build --output-on-failure
+        # in Simplicial's sandbox, as its own tests now require (scripts/test.sh)
+        run: BUILD_DIR=engine/build paperboat/scripts/test.sh
 
   validate:
     name: Validate toolkit files
