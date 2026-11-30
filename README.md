@@ -1,8 +1,9 @@
 # simplicial-toolkit-control
 
-The optional control toolkit for [Paperboat](https://github.com/paperboatlab/paperboat): PID and the
-clock dynamics, transfer functions and state space, filters, nonlinear and discrete blocks, LQR,
-observers and Kalman filters, and per-step MPC on the optimization toolkit.
+The optional control toolkit for [Paperboat](https://github.com/paperboatlab/paperboat): filters,
+nonlinear and discrete blocks, LQR, observers and Kalman filters, and per-step MPC on the
+optimization toolkit. It needs Simplicial v0.1.0-beta.19 or later, which has PID, Integrator,
+transfer functions, state space and the discrete blocks built in (this toolkit had them up to 0.2).
 
 **Docs:** <https://paperboatlab.org/toolkits/control/>, also in the Help window (F1) of
 Paperboat. Their sources live with the code: `engine/toolkit/control/docs/` for the toolkit's

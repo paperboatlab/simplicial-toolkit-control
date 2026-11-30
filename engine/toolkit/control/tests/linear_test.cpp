@@ -130,23 +130,11 @@ TEST_CASE("second_order overshoots by exp(-pi zeta / sqrt(1 - zeta^2))") {
   CHECK_THAT(peak / 3.0 - 1.0, WithinAbs(std::exp(-pi * 0.5 / std::sqrt(0.75)), 1e-3));
 }
 
-TEST_CASE("zpk builds k (s - z) / (s - p) from real and complex roots") {
-  auto real = make("control/zpk", {{"poles", "-1 -2"}, {"gain", 2.0}, {"solver", "rk4"}});
-  CHECK_THAT(run(*real, 3000, 0.01, [](double, int) { return 1.0; }).back(), WithinAbs(1.0, 1e-6));
-  auto pair = make("control/zpk", {{"poles", "[-1+2j, -1-2j]"}, {"gain", 5.0}, {"solver", "rk4"}});
-  CHECK_THAT(run(*pair, 3000, 0.01, [](double, int) { return 1.0; }).back(), WithinAbs(1.0, 1e-6));
-  CHECK_THROWS(make("control/zpk", {{"poles", "-1+2j"}}));
-  CHECK_THROWS(make("control/zpk", {{"poles", "-1+x"}}));
-}
-
-TEST_CASE("lead_lag, derivative and washout have their dc behaviour") {
+TEST_CASE("lead_lag and washout have their dc behaviour") {
   auto lead = make("control/lead_lag", {{"gain", 4.0}, {"zero", 1.0}, {"pole", 10.0}});
   CHECK_THAT(run(*lead, 2000, 0.01, [](double, int) { return 1.0; }).back(), WithinAbs(4.0, 1e-6));
-  auto d = make("control/derivative", {{"tau", 0.01}});
-  CHECK_THAT(run(*d, 1000, 0.001, [](double t, int) { return 3.0 * t; }).back(), WithinAbs(3.0, 1e-6));
   auto w = make("control/washout", {{"tau", 0.1}});
   CHECK_THAT(run(*w, 1000, 0.01, [](double, int) { return 7.0; }).back(), WithinAbs(0.0, 1e-6));
-  CHECK_THROWS(make("control/derivative", {{"tau", 0.0}}));
 }
 
 TEST_CASE("notch cuts depth dB at its frequency and passes the rest") {

@@ -58,7 +58,7 @@ C at(const json& p, C s) {
 AnalysisRequest open_loop() {
   AnalysisRequest req;
   req.dt = 0.01;
-  add(req, "pid", "control/pid", {{"kp", 2.0}, {"ki", 1.0}});
+  add(req, "pid", "continuous/pid", {{"kp", 2.0}, {"ki", 1.0}});
   add(req, "plant", "control/second_order", {{"wn", 1.0}, {"zeta", 0.5}});
   req.wires[{"plant", "u"}] = {"pid", "u"};
   req.inputs = {{"pid", "e"}};
@@ -108,7 +108,7 @@ TEST_CASE("control/linear closes a loop through a std sum") {
 TEST_CASE("control/linear: discrete parts, and what it refuses") {
   AnalysisRequest z;
   z.dt = 0.1;
-  add(z, "f", "control/transfer_fn", {{"num", std::string("0.5")}, {"den", std::string("1 -0.5")}, {"domain", std::string("z")}});
+  add(z, "f", "continuous/transfer_fn", {{"num", std::string("0.5")}, {"den", std::string("1 -0.5")}, {"domain", std::string("z")}});
   z.inputs = {{"f", "u"}}, z.outputs = {{"f", "y"}};
   const json r = analyse(z);
   CHECK(r["domain"] == "z");
@@ -134,6 +134,6 @@ TEST_CASE("control/linear: discrete parts, and what it refuses") {
   CHECK_THROWS_WITH(analyse(none), ContainsSubstring("no inputs"));
   AnalysisRequest pd = open_loop();
   pd.blocks[0] = {};
-  add(pd, "pid2", "control/pid", {{"kd", 1.0}});
+  add(pd, "pid2", "continuous/pid", {{"kd", 1.0}});
   CHECK_THROWS(pd.blocks.back().block->linearize({}));
 }
