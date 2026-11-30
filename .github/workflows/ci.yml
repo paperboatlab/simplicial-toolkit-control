@@ -67,9 +67,13 @@ jobs:
           cmake -S paperboat/engine -B "$RUNNER_TEMP/pb-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF
           cmake --build "$RUNNER_TEMP/pb-build"
           cmake --install "$RUNNER_TEMP/pb-build" --prefix "$RUNNER_TEMP/pb"
+      # the toolkit registry is the platform's toolkits.toml (simplicial#163), as an installed paperboat has it
+      - name: Toolkit registry
+        run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat.git "$RUNNER_TEMP/platform"
       - name: paperboat toolkit install control, from this checkout
         env:
           PAPERBOAT_HOME: ${{ runner.temp }}/home
+          PAPERBOAT_DATA_DIR: ${{ runner.temp }}/platform
         run: |
           cd "$RUNNER_TEMP"   # outside any checkout: the installed paperboat, as a user has it
           "$RUNNER_TEMP/pb/bin/simplicial-engine" toolkit install control --path "$GITHUB_WORKSPACE"
