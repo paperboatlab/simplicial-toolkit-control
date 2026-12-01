@@ -4,7 +4,7 @@
 # links the optimization toolkit's Workspace; the station registers `control::register_control`
 # when it links this package.
 name = "control"
-version = "0.2.0"
+version = "0.3.0"
 engine = "0.1.0-beta.19"
 optional = true
 register = ["register_control"]
