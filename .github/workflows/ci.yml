@@ -15,7 +15,7 @@ jobs:
         with:
           repository: paperboatlab/simplicial
           ref: main
-          path: paperboat
+          path: simplicial
       - uses: actions/checkout@v4
         with:
           repository: paperboatlab/simplicial-toolkit-optimization
@@ -23,16 +23,20 @@ jobs:
           path: optimization
       - name: Overlay the toolkits
         run: |
-          cp -r optimization/engine/toolkit/optimization paperboat/engine/toolkit/optimization
-          cp -r engine/toolkit/control paperboat/engine/toolkit/control
+          cp -r optimization/engine/toolkit/optimization simplicial/engine/toolkit/optimization
+          cp -r engine/toolkit/control simplicial/engine/toolkit/control
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build cmake g++
       - name: Configure
-        run: cmake -S paperboat/engine -B paperboat/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPAPERBOAT_BUILD_TESTS=ON
+        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPAPERBOAT_BUILD_TESTS=ON
       - name: Build
-        run: cmake --build paperboat/engine/build
+        run: cmake --build simplicial/engine/build
+      # the toolkit registry is the platform's toolkits.toml (simplicial#163): a paperboat checkout beside Simplicial's
+      - name: Toolkit registry
+        run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat.git paperboat
       - name: Test
-        run: ctest --test-dir paperboat/engine/build --output-on-failure
+        # in Simplicial's sandbox, as its own tests now require (scripts/test.sh)
+        run: BUILD_DIR=engine/build simplicial/scripts/test.sh
 
   validate:
     name: Validate toolkit files
@@ -63,9 +67,13 @@ jobs:
           cmake -S paperboat/engine -B "$RUNNER_TEMP/pb-build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=OFF
           cmake --build "$RUNNER_TEMP/pb-build"
           cmake --install "$RUNNER_TEMP/pb-build" --prefix "$RUNNER_TEMP/pb"
+      # the toolkit registry is the platform's toolkits.toml (simplicial#163), as an installed paperboat has it
+      - name: Toolkit registry
+        run: git clone -q --depth 1 https://github.com/paperboatlab/paperboat.git "$RUNNER_TEMP/platform"
       - name: paperboat toolkit install control, from this checkout
         env:
           PAPERBOAT_HOME: ${{ runner.temp }}/home
+          PAPERBOAT_DATA_DIR: ${{ runner.temp }}/platform
         run: |
           cd "$RUNNER_TEMP"   # outside any checkout: the installed paperboat, as a user has it
           "$RUNNER_TEMP/pb/bin/simplicial-engine" toolkit install control --path "$GITHUB_WORKSPACE"

@@ -5,23 +5,16 @@
 
 namespace paperboat::toolkit::control {
 
-void add_pid(Registry&);
-void add_integrator(Registry&);
 void add_lag(Registry&);
-void add_delay(Registry&);
 void add_mpc(Registry&);
 void add_lp_step(Registry&);
 void add_nmpc(Registry&);
-void add_transfer_fn(Registry&);
-void add_state_space(Registry&);
 void add_rhs(Registry&);
 void add_bode(Registry&);
 void add_controllability(Registry&);
 void add_observability(Registry&);
 void add_second_order(Registry&);
-void add_zpk(Registry&);
 void add_lead_lag(Registry&);
-void add_derivative(Registry&);
 void add_washout(Registry&);
 void add_notch(Registry&);
 void add_filter(Registry&);
@@ -32,10 +25,7 @@ void add_ema(Registry&);
 void add_rate_limiter(Registry&);
 void add_backlash(Registry&);
 void add_quantizer(Registry&);
-void add_relay(Registry&);
 void add_friction(Registry&);
-void add_discrete_integrator(Registry&);
-void add_zoh(Registry&);
 void add_foh(Registry&);
 void add_discrete_derivative(Registry&);
 void add_tapped_delay(Registry&);
@@ -49,21 +39,14 @@ void add_kalman(Registry&);
 void add_linear(Registry&);
 
 void register_control(Registry& registry) {
-  add_pid(registry);
-  add_integrator(registry);
   add_lag(registry);
-  add_delay(registry);
   registry.default_flows("control", {"signal", "step"});
-  add_transfer_fn(registry);
-  add_state_space(registry);
   add_rhs(registry);
   add_bode(registry);
   add_controllability(registry);
   add_observability(registry);
   add_second_order(registry);
-  add_zpk(registry);
   add_lead_lag(registry);
-  add_derivative(registry);
   add_washout(registry);
   add_notch(registry);
   add_filter(registry);
@@ -74,10 +57,7 @@ void register_control(Registry& registry) {
   add_rate_limiter(registry);
   add_backlash(registry);
   add_quantizer(registry);
-  add_relay(registry);
   add_friction(registry);
-  add_discrete_integrator(registry);
-  add_zoh(registry);
   add_foh(registry);
   add_discrete_derivative(registry);
   add_tapped_delay(registry);

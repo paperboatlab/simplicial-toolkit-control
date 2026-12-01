@@ -16,10 +16,10 @@
 
 namespace paperboat::toolkit::control {
 
-// A dynamic block: no direct feedthrough; a vector gets one state per element (Delay moves whole values).
+// A dynamic block: no direct feedthrough; a vector gets one state per element.
 inline void add_without_feedthrough(Registry& registry, Template t) {
   t.def.feedthrough = false;
-  t.def.elementwise = t.def.type != "delay";
+  t.def.elementwise = true;
   apply_compact_view(t);
   registry.add(std::move(t));
 }
