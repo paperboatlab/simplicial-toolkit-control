@@ -137,6 +137,32 @@ TEST_CASE("coefficient and matrix text parse in MATLAB style") {
   CHECK(control::parse_matrix("1 2; 3 4", "A").values == matrix.values);
 }
 
+TEST_CASE("rhs integrates user ODE expressions from x0") {
+  // Mass-spring-damper free decay from x0 = [1; 0]: x1' = x2, x2' = -4*x1 - 0.6*x2, against its closed form
+  // (with state_space, which Simplicial now has built in, simplicial#166)
+  auto rhs = make("control/rhs", {{"f", "x2; -4 * x1 - 0.6 * x2 + u"}, {"x0", "1 0"}, {"solver", "rk45"}});
+  REQUIRE(rhs != nullptr);
+  CHECK_FALSE(registry().find("control/rhs")->def.feedthrough);
+  const double dt = 0.02;
+  Values last;
+  for (int k = 0; k < 50; ++k) last = rhs->step(Context{.t = k * dt, .dt = dt}, {});
+  const Vector* x = get_vector(last, "x");
+  REQUIRE(x != nullptr);
+  REQUIRE(x->size() == 2);
+  const double w = std::sqrt(4 - 0.09);
+  CHECK_THAT((*x)[0], WithinAbs(std::exp(-0.3) * (std::cos(w) + 0.3 / w * std::sin(w)), 1e-6));
+
+  // 1D rhs using scalar alias `x` and `t`.
+  auto rhs1d = make("control/rhs", {{"f", "-x + u"}, {"x0", "2"}, {"solver", "rk4"}});
+  Values out1;
+  for (int k = 0; k < 100; ++k) out1 = rhs1d->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
+  const Vector* x1 = get_vector(out1, "x");
+  REQUIRE(x1 != nullptr);
+  CHECK_THAT((*x1)[0], WithinAbs(1.0 + std::exp(-1.0), 1e-4));
+  CHECK_THROWS(make("control/rhs", {{"f", "bogus"}, {"x0", "0"}}));
+  CHECK_THROWS(make("control/rhs", {{"f", "x1; x2"}, {"x0", "1"}}));
+}
+
 TEST_CASE("bad coefficient, matrix and dimension text names its parameter") {
   CHECK(error_of([] {
           make("control/controllability", {{"A", "1"}, {"B", "1; 0"}});
