@@ -76,7 +76,8 @@ void add_observer(Registry& registry) {
        {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}, solve::param()},
       [](const Values& p, const Config& c) { return std::make_unique<Observer>(p, c); },
       "Estimates the state from u and y: x̂' = A x̂ + B u + L (y − C x̂). L from kalman_gain or by hand. "
-      "No feedthrough, so it can close a loop with state_feedback.");
+      "No feedthrough, so it can close a loop with state_feedback. It moves once a step with u and y held: in s, a "
+      "fast loop needs a small step.");
   t.def.flows = {"signal"};
   t.def.feedthrough = false;
   t.def.inputs = {numbers_port("u"), numbers_port("y")};

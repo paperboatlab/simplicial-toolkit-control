@@ -148,7 +148,8 @@ void add_rhs(Registry& registry) {
         return std::make_unique<RhsBlock>(f_text, std::move(x0), param_text(p, c, "solver", "auto"));
       },
       "User-supplied ODE right-hand side x' = f(t, x, u), separated by ';' for multi-state systems "
-      "(x1..xn, u1..um, t). Integrated by the run's solver.");
+      "(x1..xn, u1..um, t). It moves once a step, by the run's method and with u held, so a fast closed loop "
+      "through it needs a small step.");
   rhs.def.inputs = {numbers_port("u")};
   rhs.def.outputs = {numbers_port("x")};
   rhs.def.flows = {"signal"};

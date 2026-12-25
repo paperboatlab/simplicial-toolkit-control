@@ -55,7 +55,8 @@ void add_lag(Registry& registry) {
       [](const Values& p, const Config&) {
         return std::make_unique<Lag>(get_or(p, "tau"), get_text(p, "solver", "auto"));
       },
-      "Smooths its input with a time constant: a first-order lag."));
+      "Smooths its input with a time constant: a first-order lag. It moves once a step with its input held, so a "
+      "fast closed loop through it needs a small step; a Transfer function in its place doesn't."));
 }
 
 }  // namespace paperboat::toolkit::control
