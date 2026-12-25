@@ -42,17 +42,6 @@ Design blocks (``lqr``, ``place``, ``kalman_gain``, ``c2d``) have no inputs and 
 text (``"1 2; 3 4"``), so their output wires into ``state_feedback``'s ``K`` input or binds like a
 variable.
 
-Linear analysis
----------------
-
-Pick blocks or a subsystem and press **Analyse**: the Analysis drawer shows its order and
-stability, gain and phase margins, dc gain, Bode, pole-zero map and step response, for one
-input → output pair. Each block gives its linear model (the LTI blocks, lag, and Simplicial's
-PID with ``n > 0``, Integrator, Transfer function and State space); stateless blocks (``gain``, ``sum``…) are linearized by differences.
-Loops inside the part are solved; a block that has no linear model (``median``, ``relay``…) is
-named. The panel is this toolkit's ``web/`` part, so the entry points appear only when it is
-installed.
-
 Predictive control
 ------------------
 
