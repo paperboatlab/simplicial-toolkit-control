@@ -35,6 +35,9 @@ class StateFeedback : public Block {
     }
     return {{"u", u}};
   }
+  // Its output is algebra of its inputs (the last K read is only kept to not read it again): as a Gain, a run
+  // evaluates it at the solver's steps, not once a step.
+  bool stateless() const override { return true; }
 
  private:
   void parse() {
