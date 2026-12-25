@@ -24,6 +24,7 @@ inline View compact_view(std::string_view type) {
       {"backlash", "", "gap {width}", R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,50],[90,50]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[50,10],[50,90]],"stroke":"muted","weight":"thin"},{"t":"poly","p":[[25,80],[45,80],[80,20],[60,20]]}]})"},
       {"friction", "μ", "{coulomb}", R"()"},
       {"moving_average", "", "n {window}", R"({"w":1,"h":1,"g":[{"t":"line","p":[[10,50],[20,35],[30,60],[40,45],[50,70],[60,40],[70,55],[80,30],[90,65]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[10,50],[90,50]]}]})"},
+      {"gain_schedule", "", "", R"({"w":2,"h":1,"g":[{"t":"line","p":[[10,80],[90,80]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[10,15],[10,80]],"stroke":"muted","weight":"thin"},{"t":"line","p":[[10,70],[35,60],[60,30],[90,20]]}]})"},
   };
   for (const auto& r : rows) {
     if (r.type != type) continue;

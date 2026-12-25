@@ -67,6 +67,7 @@ std::map<std::string, Case> cases() {
       {"c2d", {{{"dt", 0.1}}, {{"A", kA}, {"B", kB}}}},
       {"lqr", {{}, {{"A", kA}, {"B", kB}, {"Q", kQ}, {"R", "0.1"}}}},
       {"place", {{}, {{"A", kA}, {"B", kB}, {"poles", "-2 -3"}}}},
+      {"gain_schedule", {{}, {{"table", "-1 1 0.5 0; 1 2 1 0.1"}}}},
       {"kalman_gain", {{}, {{"A", kA}, {"C", kC}, {"Q", kQ}, {"R", "0.1"}}}},
       {"controllability", {{}, {{"A", kA}, {"B", kB}}}},
       {"observability", {{}, {{"A", kA}, {"C", kC}}}},

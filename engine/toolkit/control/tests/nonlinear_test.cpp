@@ -76,3 +76,24 @@ TEST_CASE("foh, discrete_derivative and tapped_delay sample every sample_time") 
   const auto last = taps->step(Context{.t = 0.3, .dt = 0.1}, u_is(4));
   CHECK(std::get<std::vector<double>>(last.at("y")) == std::vector<double>{4, 3, 2});
 }
+
+TEST_CASE("gain_schedule reads a PID's gains between the rows of its table") {
+  const Values table = {{"table", "0 1 0.5 0; 10 2 1 0.1; 30 6 1 0.3"}};
+  auto schedule = make("control/gain_schedule", table);
+  const auto at = [&](double v) {
+    const Values out = schedule->step(Context{}, {{"v", v}});
+    return std::vector<double>{get_or(out, "kp"), get_or(out, "ki"), get_or(out, "kd")};
+  };
+  check_series(at(0), {1, 0.5, 0});
+  check_series(at(5), {1.5, 0.75, 0.05});
+  check_series(at(10), {2, 1, 0.1});
+  check_series(at(25), {5, 1, 0.25});
+  check_series(at(-3), {1, 0.5, 0});  // held at the ends
+  check_series(at(99), {6, 1, 0.3});
+  // one row is that gain everywhere; ki and kd may be left out
+  auto one = make("control/gain_schedule", {{"table", "0 3"}});
+  CHECK(get_or(one->step(Context{}, {{"v", 7.0}}), "kp") == 3);
+  CHECK(get_or(one->step(Context{}, {{"v", 7.0}}), "kd") == 0);
+  CHECK_THROWS(make("control/gain_schedule", {{"table", "0 1; 0 2"}}));
+  CHECK_THROWS(make("control/gain_schedule", {{"table", "5"}}));
+}
