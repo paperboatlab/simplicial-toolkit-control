@@ -6,8 +6,8 @@ discrete blocks, state-space design and estimation, and per-step MPC on the opti
 
 PID, Integrator, Derivative, Transfer function, State space, Zero-pole-gain and Transport delay
 (Simplicial's continuous package), and Unit delay, Zero-order hold, Discrete integrator and Relay
-(its discrete package) are built into Simplicial from v0.1.0-beta.19, so this toolkit no longer has
-them. Its ``delay`` (z⁻ⁿ) is gone too: use ``discrete/unit_delay`` or ``base/delay``.
+(its discrete package) are Simplicial's own. For a delay of z⁻ⁿ use ``discrete/unit_delay`` or
+``base/delay``.
 
 .. toctree::
    :maxdepth: 1

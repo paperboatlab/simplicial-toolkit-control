@@ -30,7 +30,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build cmake g++
       - name: Configure
         # with Wasmtime's C API, as a release has it: the toolkit's tests also load control.plugin.wasm
-        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WASMTIME="$(simplicial/scripts/wasmtime.sh)"
+        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WASMTIME="$(simplicial/scripts/wasmtime.sh)"
       - name: Build
         run: cmake --build simplicial/engine/build
       # Paperboat's CLI, as a user has it: Simplicial asks it for the toolkits (paperboat toolkit list)

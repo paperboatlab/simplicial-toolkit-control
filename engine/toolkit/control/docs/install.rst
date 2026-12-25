@@ -1,12 +1,11 @@
 Install
 =======
 
-The control toolkit links the optimization toolkit, so install both:
+The package brings the toolkit and the optimization toolkit it links:
 
 .. code-block:: sh
 
-   paperboat toolkit install optimization --repo https://github.com/paperboatlab/simplicial-toolkit-optimization.git
-   paperboat toolkit install control --repo https://github.com/paperboatlab/simplicial-toolkit-control.git
+   paperboat package install control
 
 A C++ station registers them in its ``main``:
 
