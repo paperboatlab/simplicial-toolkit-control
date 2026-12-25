@@ -60,6 +60,7 @@ std::map<std::string, Case> cases() {
       {"quantizer", {}},
       {"friction", {}},
       {"foh", {}},
+      {"pwm", {{{"period", 0.5}}}},
       {"discrete_derivative", {}},
       {"tapped_delay", {}},
       {"rhs", {{}, {{"f", "x2; -2*x1 - 0.4*x2 + u1"}, {"x0", "1; 0"}}}},

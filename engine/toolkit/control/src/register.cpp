@@ -27,6 +27,7 @@ void add_backlash(Registry&);
 void add_quantizer(Registry&);
 void add_friction(Registry&);
 void add_foh(Registry&);
+void add_pwm(Registry&);
 void add_discrete_derivative(Registry&);
 void add_tapped_delay(Registry&);
 void add_c2d(Registry&);
@@ -59,6 +60,7 @@ void register_blocks(Registry& registry) {
   add_quantizer(registry);
   add_friction(registry);
   add_foh(registry);
+  add_pwm(registry);
   add_discrete_derivative(registry);
   add_tapped_delay(registry);
   add_c2d(registry);

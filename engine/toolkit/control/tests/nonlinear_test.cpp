@@ -76,3 +76,17 @@ TEST_CASE("foh, discrete_derivative and tapped_delay sample every sample_time") 
   const auto last = taps->step(Context{.t = 0.3, .dt = 0.1}, u_is(4));
   CHECK(std::get<std::vector<double>>(last.at("y")) == std::vector<double>{4, 3, 2});
 }
+
+TEST_CASE("pwm is on for the share u of each period, exactly on the average") {
+  auto pwm = make("control/pwm", {{"period", 1.0}, {"on_value", 5.0}, {"off_value", -5.0}});
+  // u is read at the period's start: 0.5, then 0.25
+  check_series(run(*pwm, 8, 0.25, [](double t, int) { return u_is(t < 0.3 ? 0.5 : 0.25); }), {5, 5, -5, -5, 5, -5, -5, -5});
+  // steps that don't fit the on time: the average still is u
+  for (const double u : {0.0, 0.123, 0.5, 0.77, 1.0, 1.4}) {
+    auto rough = make("control/pwm", {{"period", 1.0}});
+    double sum = 0;
+    for (const double y : run(*rough, 30000, 0.07, [&](double, int) { return u_is(u); })) sum += y;
+    CHECK_THAT(sum / 30000, WithinAbs(std::min(u, 1.0), 1e-3));
+  }
+  CHECK_THROWS(make("control/pwm", {{"period", 0.0}}));
+}
