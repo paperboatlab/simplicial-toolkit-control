@@ -3,6 +3,7 @@ name: ci
 on:
   push:
     branches: [main, dev]
+    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -28,7 +29,8 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build cmake g++
       - name: Configure
-        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPAPERBOAT_BUILD_TESTS=ON
+        # with Wasmtime's C API, as a release has it: the toolkit's tests also load control.plugin.wasm
+        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=ON -DPAPERBOAT_WASMTIME="$(simplicial/scripts/wasmtime.sh)"
       - name: Build
         run: cmake --build simplicial/engine/build
       # Paperboat's CLI, as a user has it: Simplicial asks it for the toolkits (paperboat toolkit list)
@@ -44,6 +46,11 @@ jobs:
       - name: Test
         # in Simplicial's sandbox, as its own tests now require (scripts/test.sh)
         run: BUILD_DIR=engine/build simplicial/scripts/test.sh
+      - name: The WebAssembly plugin gives the compiled-in toolkit's answers, block by block
+        run: |
+          CONTAINER_ENGINE=docker wasm/build.sh "$RUNNER_TEMP/plugin"
+          bin=$(find simplicial/engine/build -name paperboat_control_tests -type f | head -1)
+          CONTROL_PLUGIN="$RUNNER_TEMP/plugin/control.plugin.wasm" "$bin" "every block runs*"
 
   validate:
     name: Validate toolkit files
@@ -91,3 +98,45 @@ jobs:
           cd "$RUNNER_TEMP"   # outside any checkout: the installed paperboat, as a user has it
           "$RUNNER_TEMP/pb/bin/simplicial-engine" toolkit install control --path "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/pb/bin/simplicial-engine" toolkit list control | grep -q "control/"
+
+  # control.plugin.wasm (wasm/), built in paperboat's pinned build image: the same bytes on both architectures, and
+  # attached to a tag's release, where paperboat's index pins it by sha256.
+  wasm:
+    name: control.plugin.wasm (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: CONTAINER_ENGINE=docker wasm/build.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: control-wasm-${{ matrix.arch }}
+          path: ${{ runner.temp }}/out
+
+  wasm-release:
+    name: control.plugin.wasm, the same on both and released
+    needs: [build, wasm]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: control-wasm-*
+      - name: The same bytes on amd64 and arm64
+        run: |
+          sha256sum control-wasm-*/control.plugin.wasm
+          cmp control-wasm-amd64/control.plugin.wasm control-wasm-arm64/control.plugin.wasm
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes ""
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber control-wasm-amd64/control.plugin.wasm control-wasm-amd64/control.plugin.wasm.sha256
