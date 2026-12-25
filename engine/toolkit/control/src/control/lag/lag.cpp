@@ -25,7 +25,14 @@ class Lag : public Block {
     if (tau_ <= 0) return std::nullopt;  // tau 0 is a one-step delay
     return LinearModel{.inputs = {"u"}, .outputs = {"y"}, .states = 1, .A = {-1 / tau_}, .B = {1 / tau_}, .C = {1}, .D = {0}};
   }
+  // On the run's solver, y is the run's to integrate, at its minor steps; step() then only gives it.
+  std::size_t states() const override { return tau_ > 0 && (solver_name_ == "auto" || solver_name_.empty()) ? 1 : 0; }
+  void integrated() override { by_run_ = true; }
+  std::vector<double> state() const override { return {y_}; }
+  void set_state(const std::vector<double>& x) override { y_ = x[0]; }
+  std::vector<double> derivatives(const Context&, const Values& in) const override { return {(get_or(in, "u") - y_) / tau_}; }
   Values step(const Context& ctx, const Values& in) override {
+    if (by_run_) return outputs();
     const double u = get_or(in, "u");
     if (tau_ <= 0) {
       y_ = u;
@@ -42,6 +49,7 @@ class Lag : public Block {
  private:
   double tau_;
   double y_ = 0.0;
+  bool by_run_ = false;  // the run integrates y (integrated())
   std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
 };

@@ -21,7 +21,8 @@ class Observer : public Block {
     if (L_.rows != model_.n || L_.cols != model_.p)
       matrix_error("L", "expected a " + std::to_string(model_.n) + "x" + std::to_string(model_.p) + " matrix (states x outputs), got " + shape_text(L_));
     x_.assign(model_.n, 0.0);
-    solver_ = solve::make(param_text(p, c, "solver", "auto"));
+    solver_name_ = param_text(p, c, "solver", "auto");
+    solver_ = solve::make(solver_name_);
   }
 
   Values outputs() const override {
@@ -31,29 +32,39 @@ class Observer : public Block {
     return {{"x_hat", x_}, {"y_hat", y}};
   }
 
+  // In s on the run's solver, x̂ is the run's to integrate, at its minor steps; step() then only gives it.
+  std::size_t states() const override { return !discrete_ && (solver_name_ == "auto" || solver_name_.empty()) ? model_.n : 0; }
+  void integrated() override { by_run_ = true; }
+  std::vector<double> state() const override { return x_; }
+  void set_state(const std::vector<double>& x) override { x_ = x; }
+  std::vector<double> derivatives(const Context&, const Values& in) const override { return rate(x_, input(in), measured(in)); }
+
   Values step(const Context& ctx, const Values& in) override {
-    const Vector u = sized(as_vector(in, "u"), model_.m, "u"), y = sized(as_vector(in, "y"), model_.p, "y");
-    const auto dx = [&](const Vector& x) {
-      Vector out(model_.n, 0.0), err = y;
-      for (std::size_t r = 0; r < model_.p; ++r)
-        for (std::size_t k = 0; k < model_.n; ++k) err[r] -= model_.C(r, k) * x[k];
-      for (std::size_t r = 0; r < model_.n; ++r) {
-        for (std::size_t k = 0; k < model_.n; ++k) out[r] += model_.A(r, k) * x[k];
-        for (std::size_t k = 0; k < model_.m; ++k) out[r] += model_.B(r, k) * u[k];
-        for (std::size_t k = 0; k < model_.p; ++k) out[r] += L_(r, k) * err[k];
-      }
-      return out;
-    };
-    if (discrete_) x_ = dx(x_);
+    if (by_run_) return outputs();
+    const Vector u = input(in), y = measured(in);
+    if (discrete_) x_ = rate(x_, u, y);
     else {
       solve::State state = x_;
-      solver_->step(state, ctx.t, ctx.dt, [&](double, const solve::State& x) { return dx(x); });
+      solver_->step(state, ctx.t, ctx.dt, [&](double, const solve::State& x) { return rate(x, u, y); });
       x_ = std::move(state);
     }
     return outputs();
   }
 
  private:
+  Vector input(const Values& in) const { return sized(as_vector(in, "u"), model_.m, "u"); }
+  Vector measured(const Values& in) const { return sized(as_vector(in, "y"), model_.p, "y"); }
+  Vector rate(const Vector& x, const Vector& u, const Vector& y) const {  // x̂' in s, the next x̂ in z
+    Vector out(model_.n, 0.0), err = y;
+    for (std::size_t r = 0; r < model_.p; ++r)
+      for (std::size_t k = 0; k < model_.n; ++k) err[r] -= model_.C(r, k) * x[k];
+    for (std::size_t r = 0; r < model_.n; ++r) {
+      for (std::size_t k = 0; k < model_.n; ++k) out[r] += model_.A(r, k) * x[k];
+      for (std::size_t k = 0; k < model_.m; ++k) out[r] += model_.B(r, k) * u[k];
+      for (std::size_t k = 0; k < model_.p; ++k) out[r] += L_(r, k) * err[k];
+    }
+    return out;
+  }
   static Vector sized(Vector v, std::size_t n, const char* id) {
     if (v.empty()) v.assign(n, 0.0);  // unconnected: zeros
     if (v.size() != n) throw std::invalid_argument(std::string(id) + ": expected " + std::to_string(n) + " values, got " + std::to_string(v.size()));
@@ -63,6 +74,8 @@ class Observer : public Block {
   StateSpace model_;
   Matrix L_;
   Vector x_;
+  bool by_run_ = false;  // the run integrates x̂ (integrated())
+  std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
 };
 
