@@ -162,22 +162,52 @@ TEST_CASE("a filter is integrated at sample_time 0 and exact; at 0.01 it works i
 }
 
 TEST_CASE("a saved realize is read without, and with solver its sample_time too, which was not in use") {
-  const auto read = [](const json& params) {
+  const std::vector<std::string> types = {"filter", "biquad", "lead_lag", "notch", "second_order", "washout"};
+  const auto read = [&](const json& params) {
     json nodes = json::array();
-    for (const auto* type : {"filter", "biquad", "lead_lag", "notch", "second_order", "washout"})
-      nodes.push_back({{"id", type}, {"type", type}, {"params", params}});
+    for (const auto& type : types) nodes.push_back({{"id", type}, {"type", type}, {"params", params}});
     return core::flow_start(catalog(), {{"paperboat", 1}, {"station", {{"name", "rig"}}}, {"flow", {{"nodes", nodes}, {"edges", json::array()}}}});
   };
-  const std::vector<std::pair<json, json>> cases = {
-      {{{"realize", "solver"}, {"sample_time", 0.5}, {"start", "steady"}}, {{"start", "steady"}}},
-      {{{"realize", "tustin"}, {"sample_time", 0.5}}, {{"sample_time", 0.5}}},
-      {{{"sample_time", 0.5}}, {{"sample_time", 0.5}}}};
-  for (const auto& [saved, kept] : cases) {
-    INFO(saved.dump());
-    const auto start = read(saved);
-    for (const auto& node : start.graph.at("nodes")) CHECK(node.at("params") == kept);
-    CHECK(start.misfits.empty());
+  struct Saved {
+    json saved, kept;
+    std::string named;  // the setting each block is told it had, "" for none
+  };
+  const std::vector<Saved> cases = {
+      {{{"realize", "solver"}, {"sample_time", 0.5}, {"start", "steady"}}, {{"start", "steady"}}, ""},
+      // it works in samples, as it did
+      {{{"realize", "tustin"}, {"sample_time", 0.5}}, {{"sample_time", 0.5}}, ""},
+      {{{"sample_time", 0.5}}, {{"sample_time", 0.5}}, ""},
+      // it took a sample every step, and is integrated now
+      {{{"realize", "tustin"}}, json::object(), "realize = tustin"},
+      // a variable may have said either
+      {{{"realize", {{"var", "method"}}}, {"sample_time", 0.5}}, {{"sample_time", 0.5}}, "realize = the variable method"}};
+  for (const auto& c : cases) {
+    INFO(c.saved.dump());
+    const auto start = read(c.saved);
+    for (const auto& node : start.graph.at("nodes")) CHECK(node.at("params") == c.kept);
+    std::vector<std::string> said;
+    if (!c.named.empty())
+      for (const auto& type : types) said.push_back(type + "." + c.named + ": the block has it no more");
+    CHECK(start.misfits == said);
   }
+}
+
+TEST_CASE("at Discrete a filter is refused, and told it may take samples instead: with a sample_time it runs") {
+  const auto run = [](const json& params) {
+    const core::Station station{.engine = "test", .catalog = &catalog(), .run = {.dt = 0.01, .duration = 0.1, .real_time = false, .solver = "discrete"}};
+    std::string errors;
+    const json nodes = {{{"id", "f"}, {"type", "filter"}, {"params", params}}};
+    const auto status = core::run("r", {{"nodes", nodes}, {"edges", json::array()}}, json{{"objects", json::array()}}, station,
+                                  [&](const json& m) {
+                                    if (m.at("type") == "log" && m.value("level", "") == "error") errors += m.value("text", "");
+                                  },
+                                  nullptr, {});
+    return std::pair{status, errors};
+  };
+  const auto [status, errors] = run(json::object());
+  CHECK(status == "failed");
+  CHECK(errors.ends_with("in the run settings, or give it a sample_time"));
+  CHECK(run({{"sample_time", 0.01}}).first == "done");
 }
 
 TEST_CASE("what was saved with a block's own solver is read without it, and said unless it was auto") {
@@ -207,7 +237,7 @@ TEST_CASE("what was saved with a block's own solver is read without it, and said
     std::vector<std::string> said;
     if (std::string(solver) != "auto")
       for (const auto& type : had)
-        said.push_back(type + ": it had solver = " + solver + ": the run's solver integrates it now");
+        said.push_back(type + ".solver = " + solver + ": the block has it no more");
     CHECK(start.misfits == said);
   }
   // and it runs on the run's solver
