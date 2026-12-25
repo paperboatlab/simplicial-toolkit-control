@@ -1,5 +1,6 @@
 // Whole flows: Lag, ODE RHS and Observer in a closed loop give what the same loop gives with Transfer function or State
 // space in their place, at the usual step. They are integrated by the run's solver, not once a step with their input held.
+// A flow saved with the solver setting a block had of its own (up to 0.3) opens and runs as one without it.
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
@@ -9,6 +10,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/toolkit/control.hpp"
 #include "paperboat/toolkit/registry.hpp"
@@ -111,4 +113,38 @@ TEST_CASE("an Observer whose estimate closes the loop is a State space block the
   const Flow same = {{{"both", "mux", {{"names", "a b"}}}, {"o", "state_space", {{"A", "-19.6 1; -92.16 -0.4"}, {"B", "0 19.6; 1 92.16"}, {"C", "1 0; 0 1"}, {"D", "0 0; 0 0"}, {"x0", "0 0"}}}},
                      {{"force.y", "both.a"}, {"x.x", "both.b"}, {"both.y", "o.u"}, {"o.y", "estimate.u"}}};
   CHECK(difference(loop + observer, loop + same) < kClose);
+}
+
+TEST_CASE("what was saved with a block's own solver is read without it, and said unless it was auto") {
+  const std::vector<std::string> had = {"lag",   "observer", "rhs",     "second_order", "filter",
+                                        "biquad", "lead_lag", "notch",   "washout"};
+  for (const auto& entry : catalog().entries) {
+    if (!entry.from->name.starts_with("control/")) continue;
+    INFO(entry.def.type);
+    CHECK(std::ranges::none_of(entry.def.params, [](const auto& p) { return p.id == "solver"; }));
+    const bool listed = std::ranges::find(had, entry.def.type) != had.end();
+    CHECK(entry.def.gone_params == (listed ? std::vector<std::string>{"solver"} : std::vector<std::string>{}));
+  }
+  const auto saved = [&](const json& solver) {
+    json nodes = json::array();
+    for (const auto& type : had) nodes.push_back({{"id", type}, {"type", type}, {"params", {{"solver", solver}}}});
+    return core::flow_start(catalog(), {{"paperboat", 1},
+                                        {"station", {{"name", "rig"}}},
+                                        {"flow", {{"nodes", nodes}, {"edges", json::array()}}}});
+  };
+  for (const auto* solver : {"auto", "cvode", "nope"}) {
+    INFO(solver);
+    const auto start = saved(solver);
+    for (const auto& node : start.graph.at("nodes")) CHECK_FALSE(node.at("params").contains("solver"));
+    std::vector<std::string> said;
+    if (std::string(solver) != "auto")
+      for (const auto& type : had)
+        said.push_back(type + ".solver: it had a solver of its own (" + solver + ") and uses the run's now");
+    CHECK(start.misfits == said);
+  }
+  // and it runs on the run's solver
+  const Flow loop = set_point + Flow{{{"pi", "pid", {{"kp", 4}, {"ki", 40}, {"kd", 0}, {"n", 0}}}},
+                                     {{"err.y", "pi.e"}, {"pi.u", "plant.u"}, {"plant.y", "err.b"}, {"plant.y", "y.a"}}};
+  CHECK(difference(loop + Flow{{{"plant", "lag", {{"tau", 0.1}, {"solver", "cvode"}}}}, {}},
+                   loop + Flow{{{"plant", "lag", {{"tau", 0.1}}}}, {}}) == 0.0);
 }

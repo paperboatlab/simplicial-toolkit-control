@@ -187,7 +187,6 @@ inline double warp(double w, double T, std::string_view param = "cutoff") {
 }
 
 struct LtiOptions {
-  std::string solver = "auto";
   double sample_time = 0.0;   // z: update every sample_time s, hold between; 0 every step
   bool steady_start = false;  // start at the steady state for the first input, not at rest
 };
@@ -215,7 +214,7 @@ class Lti : public Block {
         for (std::size_t i = 0; i < order_; ++i) C_[i] = num_[i + 1] - D_ * den_[i + 1];
       }
       x_.assign(order_, 0.0);
-      solver_ = solve::make(options_.solver);
+      solver_ = solve::make();
     } else {
       s_.assign(order_, 0.0);
     }
@@ -269,11 +268,9 @@ class Lti : public Block {
     return Values{{"y", y + (s_domain_ ? D_ : num_[0]) * u}};
   }
 
-  // Continuous form (simplicial#108): an s block on the run's solver lets the run integrate x with
-  // the Models, evaluating u at its minor steps; step() then gives y = C x + D u only.
-  std::size_t states() const override {
-    return s_domain_ && (options_.solver == "auto" || options_.solver.empty()) ? order_ : 0;
-  }
+  // Continuous form (simplicial#108): the run integrates an s block's x with the Models,
+  // evaluating u at its minor steps; step() then gives y = C x + D u only.
+  std::size_t states() const override { return s_domain_ ? order_ : 0; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_.assign(x.begin(), x.end()); }
   std::vector<double> derivatives(const Context&, const Values& in) const override {
@@ -393,7 +390,7 @@ class Designed : public Block {
   // Tustin builds at the run's step and always has a direct term.
   bool feedthrough() const override { return !lti_ || lti_->feedthrough(); }
   Values outputs() const override { return lti_ ? lti_->outputs() : Values{{"y", 0.0}}; }
-  // Continuous form: the Lti's, when it is integrated on the run's solver (a Tustin build has none).
+  // Continuous form: the Lti's (a Tustin build has none).
   std::size_t states() const override { return lti_ && !tustin_ ? lti_->states() : 0; }
   std::vector<double> state() const override { return lti_ ? lti_->state() : std::vector<double>{}; }
   void set_state(const std::vector<double>& x) override { if (lti_) lti_->set_state(x); }
@@ -433,21 +430,19 @@ class Designed : public Block {
 };
 
 // The params every designed block shares; `realize` defaults to what suits the block, and a
-// block that only ever designs z coefficients passes "" and gets no realize or solver.
+// block that only ever designs z coefficients passes "" and gets no realize.
 inline std::vector<ParamDef> lti_params(std::string realize_default) {
   std::vector<ParamDef> out;
   if (!realize_default.empty())
     out.push_back({.id = "realize", .type = "enum", .default_text = realize_default, .options = {"solver", "tustin"}});
   out.push_back({.id = "sample_time", .default_value = 0.0, .unit = "s"});
   out.push_back({.id = "start", .type = "enum", .default_text = "zero", .options = {"zero", "steady"}});
-  if (!realize_default.empty()) out.push_back(solve::param());
   return out;
 }
 
 inline std::unique_ptr<Block> make_designed(const Values& p, const Config& c, std::string realize_default,
                                             DesignFn design) {
   LtiOptions o;
-  o.solver = param_text(p, c, "solver", "auto");
   o.sample_time = get_or(p, "sample_time", 0.0);
   o.steady_start = enum_text(p, c, "start", {"zero", "steady"}, "zero") == "steady";
   if (o.sample_time < 0) throw std::invalid_argument("sample_time: expected 0 or more");
@@ -469,6 +464,7 @@ inline void add_designed(Registry& registry, std::string type, std::string label
       },
       std::move(description));
   t.def.flows = {"signal"};
+  if (!realize_default.empty()) t.def.gone_params = {"solver"};  // up to 0.3, a solver of its own
   t.def.feedthrough = true;
   t.def.elementwise = true;
   apply_compact_view(t);

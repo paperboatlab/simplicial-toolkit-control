@@ -123,7 +123,7 @@ TEST_CASE("filter is -3 dB at its cutoff whatever the step") {
 }
 
 TEST_CASE("second_order overshoots by exp(-pi zeta / sqrt(1 - zeta^2))") {
-  auto plant = make("control/second_order", {{"wn", 2.0}, {"zeta", 0.5}, {"gain", 3.0}, {"solver", "rk4"}});
+  auto plant = make("control/second_order", {{"wn", 2.0}, {"zeta", 0.5}, {"gain", 3.0}});
   const auto ys = run(*plant, 10000, 0.001, [](double, int) { return 1.0; });
   const double peak = *std::max_element(ys.begin(), ys.end());
   CHECK_THAT(ys.back(), WithinAbs(3.0, 1e-4));

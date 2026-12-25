@@ -31,8 +31,8 @@ powers: a coefficient list is ``"1 2 1"`` or ``"[1, 2, 1]"``, a matrix ``"1 0; 0
 
 The linear blocks share ``realize`` (``solver``: integrated; ``tustin``: discretized at the step),
 ``sample_time`` (z and Tustin: update every ``sample_time`` s and hold between; 0 every step),
-``start`` (``zero``, or ``steady``: begin at the steady state for the first input, with no start-up
-transient) and ``solver``. Filters default to ``realize = tustin`` with their edges prewarped, so a
+and ``start`` (``zero``, or ``steady``: begin at the steady state for the first input, with no
+start-up transient). Filters default to ``realize = tustin`` with their edges prewarped, so a
 cutoff is exact at any step; ``second_order`` defaults to ``solver``.
 
 ``rhs`` integrates an ODE you type, x' = f(t, x, u): ``f`` is one expression per state separated by

@@ -21,8 +21,7 @@ class Observer : public Block {
     if (L_.rows != model_.n || L_.cols != model_.p)
       matrix_error("L", "expected a " + std::to_string(model_.n) + "x" + std::to_string(model_.p) + " matrix (states x outputs), got " + shape_text(L_));
     x_.assign(model_.n, 0.0);
-    solver_name_ = param_text(p, c, "solver", "auto");
-    solver_ = solve::make(solver_name_);
+    solver_ = solve::make();
   }
 
   Values outputs() const override {
@@ -32,8 +31,8 @@ class Observer : public Block {
     return {{"x_hat", x_}, {"y_hat", y}};
   }
 
-  // In s on the run's solver, x̂ is the run's to integrate, at its minor steps; step() then only gives it.
-  std::size_t states() const override { return !discrete_ && (solver_name_ == "auto" || solver_name_.empty()) ? model_.n : 0; }
+  // In s, x̂ is the run's to integrate, at its minor steps; step() then only gives it.
+  std::size_t states() const override { return discrete_ ? 0 : model_.n; }
   void integrated() override { by_run_ = true; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_ = x; }
@@ -75,7 +74,6 @@ class Observer : public Block {
   Matrix L_;
   Vector x_;
   bool by_run_ = false;  // the run integrates x̂ (integrated())
-  std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
 };
 
@@ -86,11 +84,12 @@ void add_observer(Registry& registry) {
       "control", "observer", "Observer", {"u", "y"}, {"x_hat", "y_hat"},
       {{.id = "A", .type = "text", .default_text = "0"}, {.id = "B", .type = "text", .default_text = "1"},
        {.id = "C", .type = "text", .default_text = "1"}, {.id = "L", .type = "text", .default_text = "1"},
-       {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}, solve::param()},
+       {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}},
       [](const Values& p, const Config& c) { return std::make_unique<Observer>(p, c); },
       "Estimates the state from u and y: x̂' = A x̂ + B u + L (y − C x̂). L from kalman_gain or by hand. "
       "No feedthrough, so it can close a loop with state_feedback.");
   t.def.flows = {"signal"};
+  t.def.gone_params = {"solver"};  // up to 0.3, a solver of its own
   t.def.feedthrough = false;
   t.def.inputs = {numbers_port("u"), numbers_port("y")};
   t.def.outputs = {numbers_port("x_hat"), numbers_port("y_hat")};
