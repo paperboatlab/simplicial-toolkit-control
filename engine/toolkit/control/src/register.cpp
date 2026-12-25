@@ -38,7 +38,7 @@ void add_observer(Registry&);
 void add_kalman(Registry&);
 void add_linear(Registry&);
 
-void register_control(Registry& registry) {
+void register_blocks(Registry& registry) {
   add_lag(registry);
   registry.default_flows("control", {"signal", "step"});
   add_rhs(registry);
@@ -68,10 +68,14 @@ void register_control(Registry& registry) {
   add_state_feedback(registry);
   add_observer(registry);
   add_kalman(registry);
-  add_linear(registry);  // the analysis (paperboat#370), not a block
   add_mpc(registry);
   add_lp_step(registry);
   add_nmpc(registry);
+}
+
+void register_control(Registry& registry) {
+  register_blocks(registry);
+  add_linear(registry);  // the analysis (paperboat#370), not a block
 }
 
 }  // namespace paperboat::toolkit::control
