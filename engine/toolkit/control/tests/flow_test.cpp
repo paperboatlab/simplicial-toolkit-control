@@ -1,0 +1,114 @@
+// Whole flows: Lag, ODE RHS and Observer in a closed loop give what the same loop gives with Transfer function or State
+// space in their place, at the usual step. They are integrated by the run's solver, not once a step with their input held.
+#include <algorithm>
+#include <cmath>
+#include <initializer_list>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "paperboat/core/run.hpp"
+#include "paperboat/toolkit/control.hpp"
+#include "paperboat/toolkit/registry.hpp"
+
+namespace core = paperboat::core;
+namespace tk = paperboat::toolkit;
+using core::json;
+
+namespace {
+
+const tk::Catalog& catalog() {
+  static const tk::Registry registry = [] {
+    tk::Registry r = tk::builtins();
+    tk::control::register_control(r);
+    return r;
+  }();
+  static const tk::Catalog c = [] {
+    std::string packages;
+    for (const auto& name : registry.packages()) packages += (packages.empty() ? "\"" : ", \"") + name + "\"";
+    return tk::load_descriptor("domain = \"rig\"\nimport = [" + packages + "]\n", registry);
+  }();
+  return c;
+}
+
+struct Node {
+  std::string id, type;
+  json params = json::object();
+};
+using Wires = std::vector<std::pair<std::string, std::string>>;  // {"err.y", "pid.e"}
+
+struct Flow {
+  std::vector<Node> nodes;
+  Wires wires;
+};
+
+Flow operator+(Flow a, const Flow& b) {
+  a.nodes.insert(a.nodes.end(), b.nodes.begin(), b.nodes.end());
+  a.wires.insert(a.wires.end(), b.wires.begin(), b.wires.end());
+  return a;
+}
+
+// What the scope `y` shows at each step of 0.01 s, for 4 s, with a run's settings as they are in a new flow.
+std::vector<double> response(const Flow& flow) {
+  json nodes = {{{"id", "y"}, {"type", "scope"}, {"params", {{"inputs", 1}}}}}, edges = json::array();
+  for (const auto& n : flow.nodes) nodes.push_back({{"id", n.id}, {"type", n.type}, {"params", n.params}});
+  const auto port = [](const std::string& s) { return json{s.substr(0, s.find('.')), s.substr(s.find('.') + 1)}; };
+  for (const auto& [from, to] : flow.wires) edges.push_back({{"from", port(from)}, {"to", port(to)}});
+  const core::Station station{.engine = "test", .catalog = &catalog(), .run = {.dt = 0.01, .duration = 4, .emit_every = 1, .real_time = false}};
+  std::vector<double> out;
+  std::string errors;
+  const auto emit = [&](const json& m) {
+    if (m.at("type") == "signal" && m.at("node") == "y") out.push_back(m.at("v").get<double>());
+    if (m.at("type") == "log" && m.value("level", "") == "error") errors += m.value("text", "") + "\n";
+  };
+  const auto status = core::run("r", {{"nodes", nodes}, {"edges", edges}}, json{{"objects", json::array()}}, station, emit, nullptr, {});
+  INFO(errors);
+  REQUIRE(status == "done");
+  return out;
+}
+
+double difference(const Flow& a, const Flow& b) {
+  const auto x = response(a), y = response(b);
+  REQUIRE(x.size() == y.size());
+  REQUIRE(x.size() > 300);
+  double most = 0;
+  for (std::size_t i = 0; i < x.size(); ++i) most = std::max(most, std::abs(x[i] - y[i]));
+  return most;
+}
+
+const Flow set_point = {{{"ref", "step", {{"at", 0.5}, {"value", 1}}}, {"err", "sum", {{"signs", "+-"}}}}, {{"ref.y", "err.a"}}};
+constexpr double kClose = 1e-9;  // of a set point of 1: with their input held they were 0.02 to 0.12 off
+
+}  // namespace
+
+TEST_CASE("a Lag under a PI is a Transfer function there") {
+  const Flow loop = set_point + Flow{{{"pi", "pid", {{"kp", 4}, {"ki", 40}, {"kd", 0}, {"n", 0}}}},
+                                     {{"err.y", "pi.e"}, {"pi.u", "plant.u"}, {"plant.y", "err.b"}, {"plant.y", "y.a"}}};
+  CHECK(difference(loop + Flow{{{"plant", "lag", {{"tau", 0.1}}}}, {}},
+                   loop + Flow{{{"plant", "transfer_fn", {{"num", "1"}, {"den", "0.1 1"}}}}, {}}) < kClose);
+}
+
+TEST_CASE("a mass written as an ODE RHS under a PID is a Transfer function there") {
+  const Flow loop = set_point + Flow{{{"pid", "pid", {{"kp", 25}, {"ki", 15}, {"kd", 8}, {"n", 50}}}}, {{"err.y", "pid.e"}}};
+  const Flow ode = {{{"in", "mux", {{"names", "a"}}}, {"plant", "rhs", {{"f", "x2; u1 - 0.4*x2"}, {"x0", "0 0"}}}, {"out", "demux", {{"names", "x v"}}}},
+                    {{"pid.u", "in.a"}, {"in.y", "plant.u"}, {"plant.x", "out.u"}, {"out.x", "err.b"}, {"out.x", "y.a"}}};
+  const Flow tf = {{{"plant", "transfer_fn", {{"num", "1"}, {"den", "1 0.4 0"}}}}, {{"pid.u", "plant.u"}, {"plant.y", "err.b"}, {"plant.y", "y.a"}}};
+  CHECK(difference(loop + ode, loop + tf) < kClose);
+}
+
+TEST_CASE("an Observer whose estimate closes the loop is a State space block there") {
+  // The mass again, only its position measured; the estimate goes back through the gains 16 and 5.6.
+  const Flow loop = {{{"ref", "step", {{"at", 0.5}, {"value", 1}}}, {"r", "gain", {{"k", 16}}}, {"force", "sum", {{"signs", "+--"}}}, {"u", "mux", {{"names", "a"}}},
+                      {"plant", "state_space", {{"A", "0 1; 0 -0.4"}, {"B", "0; 1"}, {"C", "1 0"}, {"D", "0"}, {"x0", "0 0"}}}, {"x", "demux", {{"names", "x"}}},
+                      {"estimate", "demux", {{"names", "x v"}}}, {"k1", "gain", {{"k", 16}}}, {"k2", "gain", {{"k", 5.6}}}},
+                     {{"ref.y", "r.u"}, {"r.y", "force.a"}, {"force.y", "u.a"}, {"u.y", "plant.u"}, {"plant.y", "x.u"}, {"x.x", "y.a"},
+                      {"estimate.x", "k1.u"}, {"estimate.v", "k2.u"}, {"k1.y", "force.b"}, {"k2.y", "force.c"}}};
+  const Flow observer = {{{"measured", "mux", {{"names", "a"}}}, {"o", "observer", {{"A", "0 1; 0 -0.4"}, {"B", "0; 1"}, {"C", "1 0"}, {"L", "19.6; 92.16"}}}},
+                         {{"x.x", "measured.a"}, {"u.y", "o.u"}, {"measured.y", "o.y"}, {"o.x_hat", "estimate.u"}}};
+  // x̂' = (A − L C) x̂ + [B L] [u; y]
+  const Flow same = {{{"both", "mux", {{"names", "a b"}}}, {"o", "state_space", {{"A", "-19.6 1; -92.16 -0.4"}, {"B", "0 19.6; 1 92.16"}, {"C", "1 0; 0 1"}, {"D", "0 0; 0 0"}, {"x0", "0 0"}}}},
+                     {{"force.y", "both.a"}, {"x.x", "both.b"}, {"both.y", "o.u"}, {"o.y", "estimate.u"}}};
+  CHECK(difference(loop + observer, loop + same) < kClose);
+}
