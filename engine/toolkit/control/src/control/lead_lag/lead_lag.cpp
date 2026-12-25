@@ -9,7 +9,7 @@ void add_lead_lag(Registry& registry) {
   add_designed(
       registry, "lead_lag", "Lead-lag",
       {{.id = "gain", .default_value = 1.0}, {.id = "zero", .default_value = 1.0, .unit = "rad/s"}, {.id = "pole", .default_value = 10.0, .unit = "rad/s"}},
-      "tustin",
+      true,
       [](const Values& p, const Config&) -> DesignFn {
         const double k = get_or(p, "gain", 1.0), z = get_or(p, "zero", 1.0), pole = get_or(p, "pole", 10.0);
         if (z <= 0) throw std::invalid_argument("zero: expected more than 0 rad/s");

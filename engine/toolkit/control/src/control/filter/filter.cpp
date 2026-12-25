@@ -2,9 +2,9 @@
 //
 // 1. An analog lowpass prototype at 1 rad/s (Butterworth and Chebyshev from their poles,
 //    Bessel from its reverse Bessel polynomial, normalized to -3 dB at 1 rad/s).
-// 2. The edges, prewarped for the step it runs at, and a frequency transform (lowpass,
+// 2. The edges, prewarped for its sample_time, and a frequency transform (lowpass,
 //    highpass, bandpass, bandstop; a band kind doubles the order, as in MATLAB).
-// 3. Tustin (realize = tustin, the default) or the analog filter integrated.
+// 3. The analog filter integrated, or by Tustin where it works in samples (sample_time).
 // The chebyshev2 cutoff is the stopband edge, as in SciPy and MATLAB; the others' the passband.
 
 #include <cmath>
@@ -85,7 +85,7 @@ void add_filter(Registry& registry) {
        {.id = "cutoff2", .default_value = 20.0, .unit = "Hz"},
        {.id = "ripple", .default_value = 1.0, .unit = "dB"},
        {.id = "attenuation", .default_value = 40.0, .unit = "dB"}},
-      "tustin",
+      true,
       [](const Values& p, const Config& c) -> DesignFn {
         const std::string family = enum_text(p, c, "family", {"butterworth", "chebyshev1", "chebyshev2", "bessel"}, "butterworth");
         const std::string kind = enum_text(p, c, "kind", {"lowpass", "highpass", "bandpass", "bandstop"}, "lowpass");
@@ -112,7 +112,7 @@ void add_filter(Registry& registry) {
         };
       },
       "An IIR filter: Butterworth, Chebyshev I/II or Bessel; lowpass, highpass, bandpass or bandstop. "
-      "Tustin with prewarped edges by default, so the cutoff is exact at any step.");
+      "With a sample_time it works in samples (Tustin, prewarped edges), so the cutoff stays exact.");
 }
 
 }  // namespace paperboat::toolkit::control
