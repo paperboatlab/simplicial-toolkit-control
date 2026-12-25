@@ -32,7 +32,6 @@ void add_tapped_delay(Registry&);
 void add_c2d(Registry&);
 void add_lqr(Registry&);
 void add_place(Registry&);
-void add_pid_tune(Registry&);
 void add_kalman_gain(Registry&);
 void add_state_feedback(Registry&);
 void add_observer(Registry&);
@@ -65,7 +64,6 @@ void register_blocks(Registry& registry) {
   add_c2d(registry);
   add_lqr(registry);
   add_place(registry);
-  add_pid_tune(registry);
   add_kalman_gain(registry);
   add_state_feedback(registry);
   add_observer(registry);
