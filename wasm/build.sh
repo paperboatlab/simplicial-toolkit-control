@@ -12,7 +12,7 @@ image=ghcr.io/paperboatlab/paperboat-runtime-wasm-build@sha256:0177b3247f9f5ca10
 # name, URL, sha256: OSQP v1.0.0, the QDLDL it clones (v0.1.8), and the optimization toolkit
 deps_list="osqp-v1.0.0.tar.gz https://github.com/osqp/osqp/archive/refs/tags/v1.0.0.tar.gz dd6a1c2e7e921485697d5e7cdeeb043c712526c395b3700601f51d472a7d8e48
 qdldl-v0.1.8.tar.gz https://github.com/osqp/qdldl/archive/refs/tags/v0.1.8.tar.gz ecf113fd6ad8714f16289eb4d5f4d8b27842b6775b978c39def5913f983f6daa
-optimization-b4e740d.tar.gz https://github.com/paperboatlab/simplicial-toolkit-optimization/archive/b4e740dade7265bd394c0417ae2751b56f4b87c8.tar.gz af76e3ae728433c49c9a32146375449e65b309560bd00580e75426948c8dda97"
+optimization-v0.3.0.tar.gz https://github.com/paperboatlab/simplicial-toolkit-optimization/archive/refs/tags/v0.3.0.tar.gz a6c970910eded256e1d2f25b77650af27d8ea01bcffc509dc7649878b17c9d12"
 engine=${CONTAINER_ENGINE:-$(command -v podman || command -v docker)}
 deps=${DEPS_DIR:-$HOME/.cache/control-wasm}
 mkdir -p "$out" "$deps"
@@ -24,7 +24,7 @@ echo "$deps_list" | while read -r name url sha; do
   echo "$sha  $deps/$name" | sha256sum -c --quiet -
 done
 "$engine" run --rm --network=none -v "$root:/src:ro,z" -v "$deps:/deps:ro,z" -v "$out:/out:z" "$image" sh -euc '
-  mkdir /optimization && tar -xzf /deps/optimization-b4e740d.tar.gz -C /optimization --strip-components=1
+  mkdir /optimization && tar -xzf /deps/optimization-v0.3.0.tar.gz -C /optimization --strip-components=1
   cmake -S /src/wasm -B /build -G Ninja -DCMAKE_TOOLCHAIN_FILE="$WASI_SDK_PREFIX/share/cmake/wasi-sdk-p1.cmake" \
     -DWASI_SDK_PREFIX="$WASI_SDK_PREFIX" -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_SDK="$PAPERBOAT_SDK" \
     -DOPTIMIZATION=/optimization/engine/toolkit/optimization \
