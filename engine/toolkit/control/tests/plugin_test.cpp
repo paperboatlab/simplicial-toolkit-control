@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <string>
 #include <variant>
 #include <vector>
@@ -100,31 +101,39 @@ const tk::Registry& registry(bool compiled) {
 // A wave with a jump at 0.5 s, so the limits, the filters and the solvers all have something to do.
 double wave(double t, std::size_t i) { return (t < 0.5 ? 0.4 : -0.7) + 1.5 * t * (1.0 - t) + 0.25 * static_cast<double>(i); }
 
-std::vector<tk::Values> answers(const tk::Template& t, const Case& c) {
+std::unique_ptr<tk::Block> made(const tk::Template& t, const Case& c) {
   tk::Values numbers = c.numbers;
   tk::Config text = c.text;
   for (const auto& p : t.def.params) {  // a block gets all its settings, those not said at their default
     if (p.is_number()) numbers.try_emplace(p.id, p.default_value);
     else text.try_emplace(p.id, p.default_text);
   }
-  const auto block = t.make(numbers, text);
-  std::vector<tk::Values> out;
-  for (int k = 0; k < 100; ++k) {
-    const tk::Context ctx{.t = 0.01 * k, .dt = 0.01};
-    tk::Values in;
-    for (const auto& p : t.def.inputs) {
-      if (p.type == "text") continue;  // state_feedback's K: from its setting
-      if (p.type == "signal") {
-        in[p.id] = wave(ctx.t, 0);
-        continue;
-      }
-      tk::Vector v(c.sizes.contains(p.id) ? c.sizes.at(p.id) : 1);
-      for (std::size_t i = 0; i < v.size(); ++i) v[i] = wave(ctx.t, i) + (t.def.type == "bode" ? 2.0 : 0.0);
-      in[p.id] = std::move(v);
+  return t.make(numbers, text);
+}
+
+// One step of `block`, each of its inputs at u(which of its numbers).
+template <typename U>
+tk::Values stepped(tk::Block& block, const tk::Template& t, const Case& c, double at, const U& u) {
+  tk::Values in;
+  for (const auto& p : t.def.inputs) {
+    if (p.type == "text") continue;  // state_feedback's K: from its setting
+    if (p.type == "signal") {
+      in[p.id] = u(0);
+      continue;
     }
-    out.push_back(block->step(ctx, in));
-    out.back().erase("solve_time");  // the only answer that is a clock's
+    tk::Vector v(c.sizes.contains(p.id) ? c.sizes.at(p.id) : 1);
+    for (std::size_t i = 0; i < v.size(); ++i) v[i] = u(i) + (t.def.type == "bode" ? 2.0 : 0.0);
+    in[p.id] = std::move(v);
   }
+  tk::Values out = block.step(tk::Context{.t = at, .dt = 0.01}, in);
+  out.erase("solve_time");  // the only answer that is a clock's
+  return out;
+}
+
+std::vector<tk::Values> answers(const tk::Template& t, const Case& c) {
+  const auto block = made(t, c);
+  std::vector<tk::Values> out;
+  for (int k = 0; k < 100; ++k) out.push_back(stepped(*block, t, c, 0.01 * k, [&](std::size_t i) { return wave(0.01 * k, i); }));
   return out;
 }
 
@@ -175,4 +184,30 @@ TEST_CASE("every block runs, and its WebAssembly plugin gives the same answers")
     }
   }
   CHECK(blocks == all.size());
+}
+
+// Such a block holds its output for a whole step if it doesn't say so: a delay nobody sees in a loop with a continuous plant.
+TEST_CASE("a block whose output is only algebra of its inputs says so, and runs at the solver's steps") {
+  const auto all = cases();
+  std::vector<std::string> algebra;
+  for (const tk::Template* t : registry(true).package("control")) {
+    if (!t->def.feedthrough) continue;  // it answers from its state, or a step late by design (the optimizers)
+    INFO(t->name);
+    const Case& c = all.at(t->def.type);
+    const auto a = made(*t, c), b = made(*t, c);
+    for (int k = 0; k < 60; ++k) {  // two different pasts
+      stepped(*a, *t, c, 0.01 * k, [&](std::size_t i) { return -3 + wave(0.01 * k, i); });
+      stepped(*b, *t, c, 0.01 * k, [&](std::size_t i) { return 4 - 2 * wave(0.01 * k, i); });
+    }
+    bool same_now = true;  // and the same present
+    for (int k = 60; k < 65; ++k) {
+      const auto u = [&](std::size_t i) { return wave(0.01 * k, i); };
+      same_now = same(stepped(*a, *t, c, 0.01 * k, u), stepped(*b, *t, c, 0.01 * k, u)) && same_now;
+    }
+    CHECK(a->stateless() == same_now);
+    if (same_now) algebra.push_back(t->def.type);
+    if (const tk::Template* other = registry(false).find(t->name); std::getenv("CONTROL_PLUGIN") && other)
+      CHECK(made(*other, c)->stateless() == same_now);
+  }
+  for (const char* type : {"friction", "quantizer", "state_feedback"}) CHECK(std::ranges::find(algebra, type) != algebra.end());
 }
