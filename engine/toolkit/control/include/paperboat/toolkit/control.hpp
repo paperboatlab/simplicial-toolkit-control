@@ -13,5 +13,6 @@
 namespace paperboat::toolkit::control {
 
 void register_control(Registry& registry);
+void register_blocks(Registry& registry);  // the blocks without the analysis: what its WebAssembly plugin has
 
 }  // namespace paperboat::toolkit::control
