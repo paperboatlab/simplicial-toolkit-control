@@ -8,7 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 out=${1:-$here/out}
-image=ghcr.io/paperboatlab/paperboat-runtime-wasm-build@sha256:0177b3247f9f5ca1091136e0c76555488a8711190d24734ca8348afc72d08879
+image=ghcr.io/paperboatlab/paperboat-runtime-wasm-build@sha256:704fee5b9b621b991b10b286eaa3f17ed73e32a054d16b09bb71e2c0e842e9db
 # name, URL, sha256: OSQP v1.0.0, the QDLDL it clones (v0.1.8), and the optimization toolkit
 deps_list="osqp-v1.0.0.tar.gz https://github.com/osqp/osqp/archive/refs/tags/v1.0.0.tar.gz dd6a1c2e7e921485697d5e7cdeeb043c712526c395b3700601f51d472a7d8e48
 qdldl-v0.1.8.tar.gz https://github.com/osqp/qdldl/archive/refs/tags/v0.1.8.tar.gz ecf113fd6ad8714f16289eb4d5f4d8b27842b6775b978c39def5913f983f6daa
