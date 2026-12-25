@@ -28,7 +28,7 @@ jobs:
       - name: Install build tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ninja-build cmake g++
       - name: Configure
-        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DPAPERBOAT_BUILD_TESTS=ON
+        run: cmake -S simplicial/engine -B simplicial/engine/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPAPERBOAT_BUILD_TESTS=ON
       - name: Build
         run: cmake --build simplicial/engine/build
       # Paperboat's CLI, as a user has it: Simplicial asks it for the toolkits (paperboat toolkit list)
