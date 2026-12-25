@@ -104,33 +104,44 @@ class RhsBlock final : public Block {
 
   Values outputs() const override { return {{"x", x_}}; }
 
+  // On the run's solver, x is the run's to integrate, at its minor steps; step() then only gives it.
+  std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? x_.size() : 0; }
+  void integrated() override { by_run_ = true; }
+  std::vector<double> state() const override { return x_; }
+  void set_state(const std::vector<double>& x) override { x_ = x; }
+  std::vector<double> derivatives(const Context& ctx, const Values& in) const override { return rate(ctx.t, x_, as_vector(in, "u")); }
+
   Values step(const Context& ctx, const Values& in) override {
+    if (by_run_) return outputs();
     const Vector u = as_vector(in, "u");
     solve::State state = x_;
-    solver_->step(state, ctx.t, ctx.dt, [&](double t, const solve::State& x) {
-      solve::State dx(equations_.size(), 0.0);
-      for (std::size_t k = 0; k < equations_.size(); ++k) {
-        const auto& eq = equations_[k];
-        for (std::size_t j = 0; j < eq.bindings.size(); ++j) {
-          const auto& b = eq.bindings[j];
-          if (b.kind == VarKind::Time) eval_buf_[j] = t;
-          else if (b.kind == VarKind::State) eval_buf_[j] = x[b.index];
-          else eval_buf_[j] = b.index < u.size() ? u[b.index] : 0.0;
-        }
-        dx[k] = eq.expr(std::span<const double>(eval_buf_.data(), eq.bindings.size()));
-      }
-      return dx;
-    });
+    solver_->step(state, ctx.t, ctx.dt, [&](double t, const solve::State& x) { return rate(t, x, u); });
     x_ = std::move(state);
     return outputs();
   }
 
  private:
+  solve::State rate(double t, const solve::State& x, const Vector& u) const {  // f(t, x, u)
+    solve::State dx(equations_.size(), 0.0);
+    for (std::size_t k = 0; k < equations_.size(); ++k) {
+      const auto& eq = equations_[k];
+      for (std::size_t j = 0; j < eq.bindings.size(); ++j) {
+        const auto& b = eq.bindings[j];
+        if (b.kind == VarKind::Time) eval_buf_[j] = t;
+        else if (b.kind == VarKind::State) eval_buf_[j] = x[b.index];
+        else eval_buf_[j] = b.index < u.size() ? u[b.index] : 0.0;
+      }
+      dx[k] = eq.expr(std::span<const double>(eval_buf_.data(), eq.bindings.size()));
+    }
+    return dx;
+  }
+
   std::vector<CompiledEquation> equations_;
   std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
   solve::State x_;
-  std::vector<double> eval_buf_;
+  bool by_run_ = false;  // the run integrates x (integrated())
+  mutable std::vector<double> eval_buf_;
 };
 
 }  // namespace
