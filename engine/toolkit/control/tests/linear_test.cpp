@@ -69,7 +69,7 @@ double gain_at(Block& block, double f, double dt) {
 TEST_CASE("filter matches scipy.signal at fs = 1000") {
   const double dt = 0.001;
   SECTION("butter(4, 10)") {
-    auto f = make("control/filter", {{"family", "butterworth"}, {"order", 4.0}, {"cutoff", 10.0}});
+    auto f = make("control/filter", {{"family", "butterworth"}, {"order", 4.0}, {"cutoff", 10.0}, {"sample_time", dt}});
     check_series(impulse(*f, 12, dt),
                  {8.984861463970648e-07, 7.0403806938559324e-06, 2.7436209448736596e-05, 7.314062150635031e-05,
                   0.00015409781734870002, 0.00027826885576823473, 0.0004518084071333337, 0.000679232355184714,
@@ -77,7 +77,7 @@ TEST_CASE("filter matches scipy.signal at fs = 1000") {
                  1e-12);
   }
   SECTION("cheby1(3, 1, 50, highpass)") {
-    auto f = make("control/filter", {{"family", "chebyshev1"}, {"kind", "highpass"}, {"order", 3.0}, {"cutoff", 50.0}, {"ripple", 1.0}});
+    auto f = make("control/filter", {{"family", "chebyshev1"}, {"kind", "highpass"}, {"order", 3.0}, {"cutoff", 50.0}, {"ripple", 1.0}, {"sample_time", dt}});
     check_series(impulse(*f, 12, dt),
                  {0.6859738865629318, -0.4935414510121874, -0.2791000740062166, -0.14819323076006297, -0.0627850353826912,
                   -0.004594671692541102, 0.0350253755838878, 0.06029121953415503, 0.07361071484647322, 0.076844140189894,
@@ -86,7 +86,7 @@ TEST_CASE("filter matches scipy.signal at fs = 1000") {
   }
   SECTION("cheby2(4, 40, [50, 150], bandpass)") {
     auto f = make("control/filter", {{"family", "chebyshev2"}, {"kind", "bandpass"}, {"order", 4.0}, {"cutoff", 50.0},
-                                     {"cutoff2", 150.0}, {"attenuation", 40.0}});
+                                     {"cutoff2", 150.0}, {"attenuation", 40.0}, {"sample_time", dt}});
     check_series(impulse(*f, 12, dt),
                  {0.012483820797182145, 0.013238972601890012, 0.019696962991252676, 0.009827091967690077,
                   -0.009556388722601089, -0.03190188329818238, -0.04873610975231504, -0.050456724977525624,
@@ -94,7 +94,7 @@ TEST_CASE("filter matches scipy.signal at fs = 1000") {
                  1e-9);
   }
   SECTION("bessel(3, 20, norm = mag)") {
-    auto f = make("control/filter", {{"family", "bessel"}, {"order", 3.0}, {"cutoff", 20.0}});
+    auto f = make("control/filter", {{"family", "bessel"}, {"order", 3.0}, {"cutoff", 20.0}, {"sample_time", dt}});
     check_series(impulse(*f, 12, dt),
                  {0.0005589366373071465, 0.0031222485276475613, 0.008498415418161495, 0.01590237851437746,
                   0.024109294729911804, 0.03223718925695375, 0.03968059141488618, 0.04605342754454306,
@@ -102,7 +102,7 @@ TEST_CASE("filter matches scipy.signal at fs = 1000") {
                  1e-9);
   }
   SECTION("butter(2, [40, 60], bandstop)") {
-    auto f = make("control/filter", {{"kind", "bandstop"}, {"order", 2.0}, {"cutoff", 40.0}, {"cutoff2", 60.0}});
+    auto f = make("control/filter", {{"kind", "bandstop"}, {"order", 2.0}, {"cutoff", 40.0}, {"cutoff2", 60.0}, {"sample_time", dt}});
     check_series(impulse(*f, 12, dt),
                  {0.9149691441130827, -0.15459369148569557, -0.11832379689900507, -0.07397913545354973,
                   -0.026779752898448916, 0.0182693827219802, 0.05688993463406315, 0.08591134164723128,
@@ -111,19 +111,18 @@ TEST_CASE("filter matches scipy.signal at fs = 1000") {
   }
 }
 
-TEST_CASE("filter is -3 dB at its cutoff whatever the step") {
+TEST_CASE("filter is -3 dB at its cutoff whatever its sample_time") {
   for (double dt : {0.0005, 0.002, 0.01}) {
-    auto f = make("control/filter", {{"order", 4.0}, {"cutoff", 20.0}});
+    auto f = make("control/filter", {{"order", 4.0}, {"cutoff", 20.0}, {"sample_time", dt}});
     CHECK_THAT(gain_at(*f, 20.0, dt), WithinAbs(std::sqrt(0.5), 0.01));
   }
-  auto f = make("control/filter", {{"cutoff", 80.0}});
-  CHECK_THROWS(run(*f, 1, 0.01, [](double, int) { return 0.0; }));  // 80 Hz is above 50 Hz Nyquist
+  CHECK_THROWS(make("control/filter", {{"cutoff", 80.0}, {"sample_time", 0.01}}));  // 80 Hz is above 50 Hz Nyquist
   CHECK_THROWS(make("control/filter", {{"order", 11.0}}));
   CHECK_THROWS(make("control/filter", {{"kind", "bandpass"}, {"cutoff", 20.0}, {"cutoff2", 10.0}}));
 }
 
 TEST_CASE("second_order overshoots by exp(-pi zeta / sqrt(1 - zeta^2))") {
-  auto plant = make("control/second_order", {{"wn", 2.0}, {"zeta", 0.5}, {"gain", 3.0}, {"solver", "rk4"}});
+  auto plant = make("control/second_order", {{"wn", 2.0}, {"zeta", 0.5}, {"gain", 3.0}});
   const auto ys = run(*plant, 10000, 0.001, [](double, int) { return 1.0; });
   const double peak = *std::max_element(ys.begin(), ys.end());
   CHECK_THAT(ys.back(), WithinAbs(3.0, 1e-4));
@@ -138,9 +137,9 @@ TEST_CASE("lead_lag and washout have their dc behaviour") {
 }
 
 TEST_CASE("notch cuts depth dB at its frequency and passes the rest") {
-  auto n = make("control/notch", {{"freq", 50.0}, {"depth", 40.0}});
+  auto n = make("control/notch", {{"freq", 50.0}, {"depth", 40.0}, {"sample_time", 0.0005}});
   CHECK_THAT(gain_at(*n, 50.0, 0.0005), WithinAbs(0.01, 0.003));
-  auto pass = make("control/notch", {{"freq", 50.0}, {"depth", 40.0}});
+  auto pass = make("control/notch", {{"freq", 50.0}, {"depth", 40.0}, {"sample_time", 0.0005}});
   CHECK_THAT(gain_at(*pass, 5.0, 0.0005), WithinAbs(1.0, 0.02));
 }
 
@@ -158,9 +157,9 @@ TEST_CASE("biquad lowpass gives the cookbook coefficients") {
     want.push_back(y);
     y2 = y1, y1 = y;
   }
-  auto bq = make("control/biquad", {{"kind", "lowpass"}, {"freq", f}, {"q", q}});
+  auto bq = make("control/biquad", {{"kind", "lowpass"}, {"freq", f}, {"q", q}, {"sample_time", 1 / fs}});
   check_series(impulse(*bq, 8, 1 / fs), want, 1e-12);
-  auto peak = make("control/biquad", {{"kind", "peak"}, {"freq", 100.0}, {"q", 2.0}, {"gain_db", 6.0}});
+  auto peak = make("control/biquad", {{"kind", "peak"}, {"freq", 100.0}, {"q", 2.0}, {"gain_db", 6.0}, {"sample_time", 0.0002}});
   CHECK_THAT(gain_at(*peak, 100.0, 0.0002), WithinRel(std::pow(10.0, 6.0 / 20.0), 0.01));
 }
 

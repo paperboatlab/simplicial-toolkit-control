@@ -5,10 +5,9 @@
 //
 // - Lti runs coefficients: s integrated (controllable canonical form, with a solver), z as
 //   direct form II transposed (every step, or every sample_time with a hold between).
-// - Designed is what a block registers: a design function, called with the step it will
-//   run at, gives the coefficients; `realize` says whether s coefficients are integrated or
-//   discretized by Tustin. transfer_fn is a design that returns what was typed; a filter
-//   prewarps its edges with warp() and returns its analog prototype.
+// - add_designed registers a block with a design function, called with the block's
+//   sample_time. An s design is integrated when that is 0, and goes to z by Tustin when it
+//   is more; a filter prewarps its edges with warp().
 //
 // Polynomials are in descending powers, as MATLAB's tf() writes them.
 
@@ -175,21 +174,21 @@ inline Polynomials bilinear(const Coefficients& num, const Coefficients& den, do
   return substitute(num, den, {2.0 / T, -2.0 / T}, {1.0, 1.0});
 }
 
-// The analog frequency (rad/s) that Tustin at step T maps onto w: a design that prewarps its
-// critical frequencies is exact there. T = 0 (integrated): w itself.
+// The analog frequency (rad/s) that Tustin at sample time T maps onto w: a design that
+// prewarps its critical frequencies is exact there. T = 0 (integrated): w itself.
 inline double warp(double w, double T, std::string_view param = "cutoff") {
   if (T <= 0) return w;
   if (w * T / 2.0 >= std::numbers::pi / 2.0)
     throw std::invalid_argument(std::string(param) + ": " + std::to_string(w / (2.0 * std::numbers::pi)) +
                                 " Hz is at or above the Nyquist frequency of a " + std::to_string(T) +
-                                " s step; use a smaller step or a lower frequency");
+                                " s sample time; use a smaller sample_time or a lower frequency");
   return 2.0 / T * std::tan(w * T / 2.0);
 }
 
 struct LtiOptions {
-  std::string solver = "auto";
   double sample_time = 0.0;   // z: update every sample_time s, hold between; 0 every step
   bool steady_start = false;  // start at the steady state for the first input, not at rest
+  std::optional<LinearModel> analog;  // what linear analysis takes for an s design that is sampled
 };
 
 // One realization of (num, den) in s or z.
@@ -215,7 +214,7 @@ class Lti : public Block {
         for (std::size_t i = 0; i < order_; ++i) C_[i] = num_[i + 1] - D_ * den_[i + 1];
       }
       x_.assign(order_, 0.0);
-      solver_ = solve::make(options_.solver);
+      solver_ = solve::make();
     } else {
       s_.assign(order_, 0.0);
     }
@@ -223,6 +222,7 @@ class Lti : public Block {
 
   // Its (A, B, C, D): the controllable canonical form in s, direct form II transposed in z.
   std::optional<LinearModel> linearize(const Values&) const override {
+    if (options_.analog) return options_.analog;
     LinearModel m{.inputs = {"u"}, .outputs = {"y"}, .states = order_};
     const std::size_t n = order_;
     m.A.assign(n * n, 0.0), m.B.assign(n, 0.0), m.C.assign(n, 0.0), m.D = {num_[0]};
@@ -269,11 +269,9 @@ class Lti : public Block {
     return Values{{"y", y + (s_domain_ ? D_ : num_[0]) * u}};
   }
 
-  // Continuous form (simplicial#108): an s block on the run's solver lets the run integrate x with
-  // the Models, evaluating u at its minor steps; step() then gives y = C x + D u only.
-  std::size_t states() const override {
-    return s_domain_ && (options_.solver == "auto" || options_.solver.empty()) ? order_ : 0;
-  }
+  // Continuous form (simplicial#108): the run integrates an s block's x with the Models,
+  // evaluating u at its minor steps; step() then gives y = C x + D u only.
+  std::size_t states() const override { return s_domain_ ? order_ : 0; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_.assign(x.begin(), x.end()); }
   std::vector<double> derivatives(const Context&, const Values& in) const override {
@@ -372,103 +370,39 @@ struct Design {
   Coefficients num, den;
   std::string domain = "s";
 };
-// Called with the step the block will run at (0 when it is integrated): prewarp with warp().
+// Called with the block's sample_time (0: integrated): prewarp with warp().
 using DesignFn = std::function<Design(double T)>;
 
-// A block that designs its coefficients for the step it runs at, then runs them as an Lti.
-class Designed : public Block {
- public:
-  Designed(DesignFn design, bool tustin, LtiOptions options)
-      : design_(std::move(design)), tustin_(tustin), options_(std::move(options)) {
-    build(0.0);  // check the params now, so a bad one fails when the block is made
-    if (tustin_) lti_.reset();
-  }
-
-  // The design itself, unwarped: an s design as the analog system, a z design as it is.
-  std::optional<LinearModel> linearize(const Values& in) const override {
-    const Design d = design_(0.0);
-    return Lti(d.num, d.den, d.domain, options_).linearize(in);
-  }
-
-  // Tustin builds at the run's step and always has a direct term.
-  bool feedthrough() const override { return !lti_ || lti_->feedthrough(); }
-  Values outputs() const override { return lti_ ? lti_->outputs() : Values{{"y", 0.0}}; }
-  // Continuous form: the Lti's, when it is integrated on the run's solver (a Tustin build has none).
-  std::size_t states() const override { return lti_ && !tustin_ ? lti_->states() : 0; }
-  std::vector<double> state() const override { return lti_ ? lti_->state() : std::vector<double>{}; }
-  void set_state(const std::vector<double>& x) override { if (lti_) lti_->set_state(x); }
-  std::vector<double> derivatives(const Context& ctx, const Values& in) const override {
-    return lti_ ? lti_->derivatives(ctx, in) : std::vector<double>{};
-  }
-  void integrated() override { if (lti_) lti_->integrated(); }
-  std::optional<Values> outputs_for(const Context& ctx, const Values& in) const override {
-    const double T = options_.sample_time > 0 ? options_.sample_time : ctx.dt;
-    if (!lti_ || (tustin_ && T != T_)) return std::nullopt;  // built at its first step
-    return lti_->outputs_for(ctx, in);
-  }
-
-  Values step(const Context& ctx, const Values& in) override {
-    const double T = options_.sample_time > 0 ? options_.sample_time : ctx.dt;
-    if (!lti_ || (tustin_ && T != T_)) build(T);  // ponytail: a new dt restarts the state
-    return lti_->step(ctx, in);
-  }
-
- private:
-  void build(double T) {
-    T_ = T;
-    const bool discretize = tustin_ && T > 0;
-    Design d = design_(discretize ? T : 0.0);
-    if (discretize && d.domain == "s") {
-      Polynomials z = bilinear(d.num, d.den, T);
-      d = {std::move(z.num), std::move(z.den), "z"};
-    }
-    lti_ = std::make_unique<Lti>(d.num, d.den, d.domain, options_);
-  }
-
-  DesignFn design_;
-  bool tustin_;
-  LtiOptions options_;
-  std::unique_ptr<Lti> lti_;
-  double T_ = -1.0;
-};
-
-// The params every designed block shares; `realize` defaults to what suits the block, and a
-// block that only ever designs z coefficients passes "" and gets no realize or solver.
-inline std::vector<ParamDef> lti_params(std::string realize_default) {
-  std::vector<ParamDef> out;
-  if (!realize_default.empty())
-    out.push_back({.id = "realize", .type = "enum", .default_text = realize_default, .options = {"solver", "tustin"}});
-  out.push_back({.id = "sample_time", .default_value = 0.0, .unit = "s"});
-  out.push_back({.id = "start", .type = "enum", .default_text = "zero", .options = {"zero", "steady"}});
-  if (!realize_default.empty()) out.push_back(solve::param());
-  return out;
-}
-
-inline std::unique_ptr<Block> make_designed(const Values& p, const Config& c, std::string realize_default,
-                                            DesignFn design) {
-  LtiOptions o;
-  o.solver = param_text(p, c, "solver", "auto");
-  o.sample_time = get_or(p, "sample_time", 0.0);
-  o.steady_start = enum_text(p, c, "start", {"zero", "steady"}, "zero") == "steady";
-  if (o.sample_time < 0) throw std::invalid_argument("sample_time: expected 0 or more");
-  const bool tustin = enum_text(p, c, "realize", {"solver", "tustin"}, realize_default) == "tustin";
-  return std::make_unique<Designed>(std::move(design), tustin, std::move(o));
-}
-
-// Registers a designed block: `params` then the shared LTI params. A vector signal gets one
-// filter per element. Feedthrough: Tustin gives every design a direct term; integrated or z, a
-// strictly proper one has none (Lti::feedthrough), so a loop may close through it.
+// Registers a designed block: `params` then sample_time and start. `in_s`: the design is in
+// s, integrated at sample_time 0 and by Tustin above it. A design in z is samples by nature:
+// 0 is every clock step there. A vector signal gets one filter per element. Feedthrough: Tustin
+// gives every design a direct term; integrated or z, a strictly proper one has none
+// (Lti::feedthrough), so a loop may close through it.
 inline void add_designed(Registry& registry, std::string type, std::string label, std::vector<ParamDef> params,
-                         std::string realize_default, std::function<DesignFn(const Values&, const Config&)> design,
+                         bool in_s, std::function<DesignFn(const Values&, const Config&)> design,
                          std::string description) {
-  for (auto& param : lti_params(realize_default)) params.push_back(std::move(param));
+  params.push_back({.id = "sample_time", .default_value = 0.0, .unit = "s"});
+  params.push_back({.id = "start", .type = "enum", .default_text = "zero", .options = {"zero", "steady"}});
   auto t = make_template(
       "control", std::move(type), std::move(label), {"u"}, {"y"}, std::move(params),
-      [design, realize_default](const Values& p, const Config& c) {
-        return make_designed(p, c, realize_default, design(p, c));
+      [design](const Values& p, const Config& c) -> std::unique_ptr<Block> {
+        LtiOptions o;
+        o.sample_time = get_or(p, "sample_time", 0.0);
+        o.steady_start = enum_text(p, c, "start", {"zero", "steady"}, "zero") == "steady";
+        if (o.sample_time < 0) throw std::invalid_argument("sample_time: expected 0 or more");
+        const DesignFn designed = design(p, c);
+        Design d = designed(o.sample_time);
+        if (d.domain == "s" && o.sample_time > 0) {
+          const Design unwarped = designed(0.0);
+          o.analog = Lti(unwarped.num, unwarped.den, unwarped.domain, o).linearize({});
+          Polynomials z = bilinear(d.num, d.den, o.sample_time);
+          d = {std::move(z.num), std::move(z.den), "z"};
+        }
+        return std::make_unique<Lti>(d.num, d.den, d.domain, std::move(o));
       },
       std::move(description));
   t.def.flows = {"signal"};
+  if (in_s) t.def.gone_params = {"solver", "realize"};  // once, a choice of their own
   t.def.feedthrough = true;
   t.def.elementwise = true;
   apply_compact_view(t);

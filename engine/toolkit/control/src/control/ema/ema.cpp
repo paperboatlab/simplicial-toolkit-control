@@ -9,7 +9,7 @@ void add_ema(Registry& registry) {
   add_designed(
       registry, "ema", "Exponential average",
       {{.id = "alpha", .default_value = 0.1}},
-      "",
+      false,
       [](const Values& p, const Config&) -> DesignFn {
         const double alpha = get_or(p, "alpha", 0.1);
         if (alpha <= 0 || alpha > 1) throw std::invalid_argument("alpha: expected more than 0 and at most 1");

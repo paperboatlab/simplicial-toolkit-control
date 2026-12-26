@@ -1,6 +1,6 @@
 // control/biquad: one second-order section, the Audio EQ Cookbook (R. Bristow-Johnson) forms.
-// Each is its analog prototype at 1 rad/s, scaled to the prewarped freq, then Tustin: the
-// cookbook's own derivation, so the digital coefficients are the cookbook's.
+// Each is its analog prototype at 1 rad/s, scaled to freq. With a sample_time freq is prewarped
+// and Tustin follows: the cookbook's own derivation, so the digital coefficients are the cookbook's.
 
 #include <cmath>
 #include <numbers>
@@ -19,7 +19,7 @@ void add_biquad(Registry& registry) {
        {.id = "freq", .default_value = 10.0, .unit = "Hz"},
        {.id = "q", .default_value = 0.7071},
        {.id = "gain_db", .default_value = 0.0, .unit = "dB"}},
-      "tustin",
+      true,
       [](const Values& p, const Config& c) -> DesignFn {
         const std::string kind = enum_text(
             p, c, "kind", {"lowpass", "highpass", "bandpass", "notch", "allpass", "peak", "lowshelf", "highshelf"}, "lowpass");

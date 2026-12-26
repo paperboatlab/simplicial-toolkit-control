@@ -37,8 +37,8 @@ class KalmanGain : public Block {
 void add_kalman_gain(Registry& registry) {
   auto t = make_template(
       "control", "kalman_gain", "Kalman gain", {}, {"L", "P"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "C", .type = "text", .default_text = "1"},
-       {.id = "Q", .type = "text", .default_text = "1"}, {.id = "R", .type = "text", .default_text = "1"},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "C", .type = "matrix", .default_text = "1"},
+       {.id = "Q", .type = "matrix", .default_text = "1"}, {.id = "R", .type = "matrix", .default_text = "1"},
        {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}},
       [](const Values& p, const Config& c) { return std::make_unique<KalmanGain>(p, c); },
       "The steady-state Kalman gain L for process noise Q and measurement noise R, and the error "
