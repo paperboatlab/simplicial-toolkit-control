@@ -85,12 +85,12 @@ TEST_CASE("rk4_step matches exp(-t)") {
   CHECK_THAT(x[0], WithinAbs(std::exp(-1.0), 1e-8));
 }
 
-TEST_CASE("lag accepts a solver parameter and steps accurately") {
-  auto lag_rk4 = make("control/lag", {{"tau", 1.0}, {"solver", "rk4"}});
-  REQUIRE(lag_rk4 != nullptr);
+TEST_CASE("lag steps accurately by itself") {
+  auto lag = make("control/lag", {{"tau", 1.0}});
+  REQUIRE(lag != nullptr);
   const double dt = 0.01;
   for (int k = 0; k < 200; ++k) {
-    lag_rk4->step({.t = k * dt, .dt = dt}, {{"u", 2.0}});
+    lag->step({.t = k * dt, .dt = dt}, {{"u", 2.0}});
   }
-  CHECK_THAT(get_or(lag_rk4->outputs(), "y"), WithinAbs(2.0 * (1.0 - std::exp(-2.0)), 1e-3));
+  CHECK_THAT(get_or(lag->outputs(), "y"), WithinAbs(2.0 * (1.0 - std::exp(-2.0)), 1e-3));
 }
