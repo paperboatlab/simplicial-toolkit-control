@@ -36,10 +36,10 @@ class Observability : public Block {
 void add_observability(Registry& registry) {
   auto observability = make_template(
       "control", "observability", "Observability", {}, {"rank", "order", "observable"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "C", .type = "text", .default_text = "1"}},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "C", .type = "matrix", .default_text = "1"}},
       [](const Values& p, const Config& c) { return std::make_unique<Observability>(p, c); },
       "The rank of the observability matrix [C; CA; ...; CA^(n-1)], the system order and whether "
-      "the system is observable. A and C are matrix text.");
+      "the system is observable. A and C are matrices.");
   observability.def.flows = {"signal"};
   registry.add(std::move(observability));
 }

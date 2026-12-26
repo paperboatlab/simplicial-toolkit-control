@@ -41,7 +41,7 @@ class Place : public Block {
 void add_place(Registry& registry) {
   auto t = make_template(
       "control", "place", "Pole placement", {}, {"K"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "B", .type = "text", .default_text = "1"},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "B", .type = "matrix", .default_text = "1"},
        {.id = "poles", .type = "text", .default_text = "-1"}},
       [](const Values& p, const Config& c) { return std::make_unique<Place>(p, c); },
       "The state-feedback gain K that puts the poles of A − B K at poles (like -1 -2+3j -2-3j), as matrix text. One input.");

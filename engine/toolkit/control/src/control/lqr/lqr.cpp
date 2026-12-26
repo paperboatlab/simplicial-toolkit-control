@@ -35,8 +35,8 @@ class Lqr : public Block {
 void add_lqr(Registry& registry) {
   auto t = make_template(
       "control", "lqr", "LQR", {}, {"K", "P"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "B", .type = "text", .default_text = "1"},
-       {.id = "Q", .type = "text", .default_text = "1"}, {.id = "R", .type = "text", .default_text = "1"},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "B", .type = "matrix", .default_text = "1"},
+       {.id = "Q", .type = "matrix", .default_text = "1"}, {.id = "R", .type = "matrix", .default_text = "1"},
        {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}},
       [](const Values& p, const Config& c) { return std::make_unique<Lqr>(p, c); },
       "The optimal state-feedback gain K (u = −K x) for weights Q (states) and R (inputs), and the "

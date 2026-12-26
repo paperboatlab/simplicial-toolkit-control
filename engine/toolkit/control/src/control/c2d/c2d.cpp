@@ -50,7 +50,7 @@ class C2d : public Block {
 void add_c2d(Registry& registry) {
   auto t = make_template(
       "control", "c2d", "Continuous to discrete", {}, {"Ad", "Bd"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "B", .type = "text", .default_text = "1"},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "B", .type = "matrix", .default_text = "1"},
        {.id = "dt", .default_value = 0.01, .unit = "s"},
        {.id = "method", .type = "enum", .default_text = "zoh", .options = {"zoh", "tustin"}}},
       [](const Values& p, const Config& c) { return std::make_unique<C2d>(p, c); },

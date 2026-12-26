@@ -17,7 +17,9 @@
 #include "paperboat/core/page.hpp"
 #include "paperboat/core/run.hpp"
 #include "paperboat/toolkit/control.hpp"
+#include "paperboat/toolkit/descriptor.hpp"
 #include "paperboat/toolkit/registry.hpp"
+#include "paperboat/toolkit/variables.hpp"
 
 namespace core = paperboat::core;
 namespace tk = paperboat::toolkit;
@@ -245,4 +247,84 @@ TEST_CASE("what was saved with a block's own solver is read without it, and said
                                      {{"err.y", "pi.e"}, {"pi.u", "plant.u"}, {"plant.y", "err.b"}, {"plant.y", "y.a"}}};
   CHECK(difference(loop + Flow{{{"plant", "lag", {{"tau", 0.1}, {"solver", "cvode"}}}}, {}},
                    loop + Flow{{{"plant", "lag", {{"tau", 0.1}}}}, {}}) == 0.0);
+}
+
+// The design blocks' matrices were text settings. A flow saved then has the same text in them, or binds a text
+// variable, which is read as a matrix variable: the block is given the same, so it gives the same, bit for bit.
+TEST_CASE("each design block gives the same numbers from a flow saved with the text form and from one saved now") {
+  struct Design {
+    std::string type;
+    std::vector<std::pair<std::string, std::string>> matrices;  // its matrix settings, as they are saved
+    json others = json::object();
+    tk::Values inputs = {};
+  };
+  const std::string A = "0 1; -2.1 -0.3", B = "0; 1.7", C = "1 0.1";
+  const std::string F = "[[1, 0.1], [0, 1]]";  // rows in brackets, as a flow may have them
+  const tk::Values measured = {{"u", tk::Vector{1}}, {"y", tk::Vector{0.3}}};
+  const std::vector<Design> blocks = {
+      {"c2d", {{"A", A}, {"B", B}}},
+      {"controllability", {{"A", A}, {"B", B}}},
+      {"observability", {{"A", A}, {"C", C}}},
+      {"lqr", {{"A", A}, {"B", B}, {"Q", "2 0; 0 0.1"}, {"R", "0.3"}}},
+      {"kalman_gain", {{"A", A}, {"C", C}, {"Q", "0.01 0; 0 0.02"}, {"R", "0.5"}}},
+      {"place", {{"A", A}, {"B", B}}, {{"poles", "-1.1 -2.3"}}},
+      {"observer", {{"A", F}, {"B", B}, {"C", C}, {"L", "0.31; 0.27"}}, {{"domain", "z"}}, measured},
+      {"kalman",
+       {{"A", F}, {"B", "0.005; 0.1"}, {"C", C}, {"Q", "0.001 0; 0 0.01"}, {"R", "0.04"}, {"x0", "0.5; -0.25"}},
+       {},
+       measured},
+      {"state_feedback", {{"K", "3.3 1.9"}, {"N", "2.1"}}, {}, {{"x", tk::Vector{0.1, -0.7}}, {"r", tk::Vector{1}}}},
+  };
+  for (const auto& d : blocks) {
+    INFO(d.type);
+    const auto& defs = catalog().find(d.type)->def.params;
+    CHECK(std::ranges::count(defs, "matrix", &tk::ParamDef::type) == static_cast<std::ptrdiff_t>(d.matrices.size()));
+    json bound = d.others, literal = d.others, text = json::array(), matrix = json::array();
+    for (const auto& [id, value] : d.matrices) {
+      INFO(id);
+      const auto def = std::ranges::find(defs, id, &tk::ParamDef::id);
+      REQUIRE(def != defs.end());
+      CHECK(def->type == "matrix");
+      literal[id] = value;
+      bound[id] = {{"var", "m_" + id}};
+      text.push_back({{"name", "m_" + id}, {"type", "text"}, {"value", value}});
+      matrix.push_back({{"name", "m_" + id}, {"type", "matrix"}, {"value", value}});
+    }
+    // What the block gives at its second step, made with what a saved flow gives it.
+    const auto gives = [&](const json& params, const json& variables) {
+      const json nodes = {{{"id", "b"}, {"type", d.type}, {"params", params}}};
+      const auto start = core::flow_start(catalog(), {{"paperboat", 1},
+                                                      {"station", {{"name", "rig"}}},
+                                                      {"variables", variables},
+                                                      {"flow", {{"nodes", nodes}, {"edges", json::array()}}}});
+      for (const auto& v : start.variables) CHECK(v.at("type") == "matrix");
+      const json graph = tk::resolve_graph(start.graph, catalog(), tk::Variables(start.variables));
+      tk::Values numbers;
+      tk::Config texts;
+      for (const auto& [id, value] : graph.at("nodes").at(0).at("params").items()) {
+        if (value.is_string()) texts[id] = value.get<std::string>();
+        else numbers[id] = value.get<double>();
+      }
+      const auto block = catalog().find(d.type)->make(numbers, texts);
+      block->step(tk::Context{.t = 0, .dt = 0.01}, d.inputs);
+      return block->step(tk::Context{.t = 0.01, .dt = 0.01}, d.inputs);
+    };
+    const tk::Values saved_now = gives(bound, matrix);
+    CHECK_FALSE(saved_now.empty());
+    CHECK(gives(bound, text) == saved_now);
+    CHECK(gives(literal, json::array()) == saved_now);
+  }
+}
+
+TEST_CASE("a matrix setting with a text that is no matrix names the block and the setting") {
+  const json nodes = {{{"id", "gain-1"}, {"type", "lqr"}, {"params", {{"A", "0 1; x"}}}}};
+  const core::Station station{.engine = "test", .catalog = &catalog(), .run = {.dt = 0.01, .duration = 0.02, .real_time = false}};
+  json said;
+  const auto emit = [&](const json& m) {
+    if (m.at("type") == "log" && m.value("level", "") == "error") said = m;
+  };
+  CHECK(core::run("r", {{"nodes", nodes}, {"edges", json::array()}}, json{{"objects", json::array()}}, station, emit, nullptr, {}) != "done");
+  INFO(said.dump());
+  CHECK(said.value("node", "") == "gain-1");
+  CHECK(said.value("text", "").find("A: ") != std::string::npos);
 }
