@@ -54,7 +54,7 @@ class StateFeedback : public Block {
 void add_state_feedback(Registry& registry) {
   auto t = make_template(
       "control", "state_feedback", "State feedback", {"x", "r", "K"}, {"u"},
-      {{.id = "K", .type = "text", .default_text = "1"}, {.id = "N", .type = "text", .default_text = ""}},
+      {{.id = "K", .type = "matrix", .default_text = "1"}, {.id = "N", .type = "matrix", .default_text = ""}},
       [](const Values& p, const Config& c) {
         return std::make_unique<StateFeedback>(param_text(p, c, "K", "1"), param_text(p, c, "N", ""));
       },

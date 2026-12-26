@@ -36,10 +36,10 @@ class Controllability : public Block {
 void add_controllability(Registry& registry) {
   auto controllability = make_template(
       "control", "controllability", "Controllability", {}, {"rank", "order", "controllable"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "B", .type = "text", .default_text = "1"}},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "B", .type = "matrix", .default_text = "1"}},
       [](const Values& p, const Config& c) { return std::make_unique<Controllability>(p, c); },
       "The rank of the controllability matrix [B AB ... A^(n-1) B], the system order and whether "
-      "the system is controllable. A and B are matrix text.");
+      "the system is controllable. A and B are matrices.");
   controllability.def.flows = {"signal"};
   registry.add(std::move(controllability));
 }

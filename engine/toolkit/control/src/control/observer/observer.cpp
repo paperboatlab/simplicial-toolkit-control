@@ -82,8 +82,8 @@ class Observer : public Block {
 void add_observer(Registry& registry) {
   auto t = make_template(
       "control", "observer", "Observer", {"u", "y"}, {"x_hat", "y_hat"},
-      {{.id = "A", .type = "text", .default_text = "0"}, {.id = "B", .type = "text", .default_text = "1"},
-       {.id = "C", .type = "text", .default_text = "1"}, {.id = "L", .type = "text", .default_text = "1"},
+      {{.id = "A", .type = "matrix", .default_text = "0"}, {.id = "B", .type = "matrix", .default_text = "1"},
+       {.id = "C", .type = "matrix", .default_text = "1"}, {.id = "L", .type = "matrix", .default_text = "1"},
        {.id = "domain", .type = "enum", .default_text = "s", .options = {"s", "z"}}},
       [](const Values& p, const Config& c) { return std::make_unique<Observer>(p, c); },
       "Estimates the state from u and y: x̂' = A x̂ + B u + L (y − C x̂). L from kalman_gain or by hand. "

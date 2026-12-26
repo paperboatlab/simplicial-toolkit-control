@@ -69,9 +69,9 @@ class Kalman : public Block {
 void add_kalman(Registry& registry) {
   auto t = make_template(
       "control", "kalman", "Kalman filter", {"u", "y"}, {"x_hat", "P_trace", "innovation"},
-      {{.id = "A", .type = "text", .default_text = "1"}, {.id = "B", .type = "text", .default_text = "0"},
-       {.id = "C", .type = "text", .default_text = "1"}, {.id = "Q", .type = "text", .default_text = "0.01"},
-       {.id = "R", .type = "text", .default_text = "1"}, {.id = "x0", .type = "text", .default_text = ""},
+      {{.id = "A", .type = "matrix", .default_text = "1"}, {.id = "B", .type = "matrix", .default_text = "0"},
+       {.id = "C", .type = "matrix", .default_text = "1"}, {.id = "Q", .type = "matrix", .default_text = "0.01"},
+       {.id = "R", .type = "matrix", .default_text = "1"}, {.id = "x0", .type = "matrix", .default_text = ""},
        {.id = "P0", .default_value = 1.0}, {.id = "sample_time", .default_value = 0.0, .unit = "s"}},
       [](const Values& p, const Config& c) { return std::make_unique<Kalman>(p, c); },
       "A discrete Kalman filter: each sample (every step, or sample_time) it predicts with A, B and u, "
