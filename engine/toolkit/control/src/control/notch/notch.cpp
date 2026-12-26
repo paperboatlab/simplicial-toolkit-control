@@ -13,7 +13,7 @@ void add_notch(Registry& registry) {
   add_designed(
       registry, "notch", "Notch",
       {{.id = "freq", .default_value = 50.0, .unit = "Hz"}, {.id = "depth", .default_value = 40.0, .unit = "dB"}, {.id = "width", .default_value = 0.5}},
-      "tustin",
+      true,
       [](const Values& p, const Config&) -> DesignFn {
         const double f = get_or(p, "freq", 50.0), depth = get_or(p, "depth", 40.0), zp = get_or(p, "width", 0.5);
         if (f <= 0) throw std::invalid_argument("freq: expected more than 0 Hz");

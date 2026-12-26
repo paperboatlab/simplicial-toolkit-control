@@ -19,8 +19,9 @@ Dynamics and loops
 ------------------
 
 ``lag``, ``observer`` and ``rhs`` have no direct feedthrough, so a feedback
-loop may pass through them. Every other block has feedthrough (Tustin gives a direct term), so a loop
-needs one of those in it. A vector signal gets one state per element.
+loop may pass through them; so it may through an integrated filter or ``second_order`` whose transfer
+function is strictly proper. With a ``sample_time`` they have a direct term (Tustin gives one). A vector
+signal gets one state per element.
 
 Linear blocks
 -------------
@@ -29,11 +30,12 @@ Polynomial coefficients and matrices are text params in MATLAB style, coefficien
 powers: a coefficient list is ``"1 2 1"`` or ``"[1, 2, 1]"``, a matrix ``"1 0; 0 1"`` or
 ``"[[1, 0], [0, 1]]"``. A number for ``Q`` or ``R`` is that times the identity.
 
-The linear blocks share ``realize`` (``solver``: integrated; ``tustin``: discretized at the step),
-``sample_time`` (z and Tustin: update every ``sample_time`` s and hold between; 0 every step),
-``start`` (``zero``, or ``steady``: begin at the steady state for the first input, with no start-up
-transient) and ``solver``. Filters default to ``realize = tustin`` with their edges prewarped, so a
-cutoff is exact at any step; ``second_order`` defaults to ``solver``.
+The linear blocks share ``sample_time`` and ``start`` (``zero``, or ``steady``: begin at the steady
+state for the first input, with no start-up transient). ``filter``, ``biquad``, ``lead_lag``,
+``notch``, ``second_order`` and ``washout`` are continuous at ``sample_time = 0``, and the run's
+solver integrates them. Above 0 they work in samples: they update every ``sample_time`` s and hold
+between, by the Tustin transform with the edges prewarped for that sample time, so a cutoff is exact.
+``ema`` and ``moving_average`` work in samples always: 0 is every clock step.
 
 ``rhs`` integrates an ODE you type, x' = f(t, x, u): ``f`` is one expression per state separated by
 ``;`` (``x1``…``xn``, ``u1``…``um``, ``t``), ``x0`` the start, and the run's solver integrates it.

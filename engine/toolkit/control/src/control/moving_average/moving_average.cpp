@@ -11,7 +11,7 @@ void add_moving_average(Registry& registry) {
   add_designed(
       registry, "moving_average", "Moving average",
       {{.id = "window", .default_value = 10.0}},
-      "",
+      false,
       [](const Values& p, const Config&) -> DesignFn {
         const double n = get_or(p, "window", 10.0);
         if (n < 1 || n > 10000 || n != std::round(n)) throw std::invalid_argument("window: expected a whole number from 1 to 10000");

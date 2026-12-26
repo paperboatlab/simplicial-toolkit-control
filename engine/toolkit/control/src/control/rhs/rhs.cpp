@@ -90,8 +90,7 @@ std::vector<CompiledEquation> compile_equations(std::string_view text, std::size
 
 class RhsBlock final : public Block {
  public:
-  RhsBlock(std::string f_text, Vector x0, std::string solver_name)
-      : solver_name_(std::move(solver_name)), solver_(solve::make(solver_name_)) {
+  RhsBlock(std::string f_text, Vector x0) : solver_(solve::make()) {
     std::size_t n = 0;
     equations_ = compile_equations(f_text, n);
     if (x0.size() != n)
@@ -104,8 +103,8 @@ class RhsBlock final : public Block {
 
   Values outputs() const override { return {{"x", x_}}; }
 
-  // On the run's solver, x is the run's to integrate, at its minor steps; step() then only gives it.
-  std::size_t states() const override { return solver_name_ == "auto" || solver_name_.empty() ? x_.size() : 0; }
+  // x is the run's to integrate, at its minor steps; step() then only gives it.
+  std::size_t states() const override { return x_.size(); }
   void integrated() override { by_run_ = true; }
   std::vector<double> state() const override { return x_; }
   void set_state(const std::vector<double>& x) override { x_ = x; }
@@ -137,7 +136,6 @@ class RhsBlock final : public Block {
   }
 
   std::vector<CompiledEquation> equations_;
-  std::string solver_name_;
   std::unique_ptr<solve::Solver> solver_;
   solve::State x_;
   bool by_run_ = false;  // the run integrates x (integrated())
@@ -150,19 +148,19 @@ void add_rhs(Registry& registry) {
   auto rhs = make_template(
       "control", "rhs", "ODE RHS", {"u"}, {"x"},
       {{.id = "f", .type = "text", .default_text = "-x"},
-       {.id = "x0", .type = "matrix", .default_text = "0"},
-       solve::param()},
+       {.id = "x0", .type = "matrix", .default_text = "0"}},
       [](const Values& p, const Config& c) {
         const std::string f_text = param_text(p, c, "f", "-x");
         const auto parts = split_equations(f_text);
         Vector x0 = parse_initial_state(p, c, parts.size());
-        return std::make_unique<RhsBlock>(f_text, std::move(x0), param_text(p, c, "solver", "auto"));
+        return std::make_unique<RhsBlock>(f_text, std::move(x0));
       },
       "User-supplied ODE right-hand side x' = f(t, x, u), separated by ';' for multi-state systems "
       "(x1..xn, u1..um, t). Integrated by the run's solver.");
   rhs.def.inputs = {numbers_port("u")};
   rhs.def.outputs = {numbers_port("x")};
   rhs.def.flows = {"signal"};
+  rhs.def.gone_params = {"solver"};  // up to 0.3, a solver of its own
   rhs.def.feedthrough = false;
   rhs.def.elementwise = false;
   registry.add(std::move(rhs));

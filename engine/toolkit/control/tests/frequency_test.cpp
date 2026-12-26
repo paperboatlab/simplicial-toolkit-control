@@ -140,7 +140,7 @@ TEST_CASE("coefficient and matrix text parse in MATLAB style") {
 TEST_CASE("rhs integrates user ODE expressions from x0") {
   // Mass-spring-damper free decay from x0 = [1; 0]: x1' = x2, x2' = -4*x1 - 0.6*x2, against its closed form
   // (with state_space, which Simplicial now has built in, simplicial#166)
-  auto rhs = make("control/rhs", {{"f", "x2; -4 * x1 - 0.6 * x2 + u"}, {"x0", "1 0"}, {"solver", "rk45"}});
+  auto rhs = make("control/rhs", {{"f", "x2; -4 * x1 - 0.6 * x2 + u"}, {"x0", "1 0"}});
   REQUIRE(rhs != nullptr);
   CHECK_FALSE(registry().find("control/rhs")->def.feedthrough);
   const double dt = 0.02;
@@ -153,7 +153,7 @@ TEST_CASE("rhs integrates user ODE expressions from x0") {
   CHECK_THAT((*x)[0], WithinAbs(std::exp(-0.3) * (std::cos(w) + 0.3 / w * std::sin(w)), 1e-6));
 
   // 1D rhs using scalar alias `x` and `t`.
-  auto rhs1d = make("control/rhs", {{"f", "-x + u"}, {"x0", "2"}, {"solver", "rk4"}});
+  auto rhs1d = make("control/rhs", {{"f", "-x + u"}, {"x0", "2"}});
   Values out1;
   for (int k = 0; k < 100; ++k) out1 = rhs1d->step(Context{.t = k * 0.01, .dt = 0.01}, {{"u", Vector{1.0}}});
   const Vector* x1 = get_vector(out1, "x");
