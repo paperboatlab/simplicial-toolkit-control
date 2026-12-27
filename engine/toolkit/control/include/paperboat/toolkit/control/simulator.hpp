@@ -1,7 +1,7 @@
 #pragma once
 
-// Fixed-step integrators for domain state (a cart-pole, a mass on a spring). The
-// domain owns its state and equations; these only advance x' = f(t, x) by one step.
+// The fixed-step integrator for domain state (a cart-pole, a mass on a spring). The
+// domain owns its state and equations; this only advances x' = f(t, x) by one step.
 
 #include <array>
 #include <cstddef>
@@ -20,13 +20,7 @@ State<N> axpy(const State<N>& x, double a, const State<N>& y) {  // x + a·y
 }
 }  // namespace detail
 
-// f(t, x) returns dx/dt as a State<N>.
-template <std::size_t N, class Deriv>
-State<N> euler_step(const State<N>& x, double t, double dt, Deriv f) {
-  return detail::axpy(x, dt, f(t, x));
-}
-
-// Classic 4th-order Runge-Kutta.
+// Classic 4th-order Runge-Kutta. f(t, x) returns dx/dt as a State<N>.
 template <std::size_t N, class Deriv>
 State<N> rk4_step(const State<N>& x, double t, double dt, Deriv f) {
   State<N> k1 = f(t, x);
