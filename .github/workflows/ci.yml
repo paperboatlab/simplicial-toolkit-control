@@ -46,6 +46,13 @@ jobs:
       - name: Test
         # in Simplicial's sandbox, as its own tests now require (scripts/test.sh)
         run: BUILD_DIR=engine/build simplicial/scripts/test.sh
+      # The toolkit's own tests: their add_test is in the toolkit's folder, which Simplicial's ctest doesn't list, so they
+      # run here, before the WebAssembly step, whether or not that one passes
+      - name: The toolkit's tests
+        run: |
+          bin=$(find simplicial/engine/build -name paperboat_control_tests -type f | head -1)
+          test -x "$bin"
+          nice -n 15 "$bin"
       - name: The WebAssembly plugin gives the compiled-in toolkit's answers, block by block
         run: |
           CONTAINER_ENGINE=docker wasm/build.sh "$RUNNER_TEMP/plugin"
